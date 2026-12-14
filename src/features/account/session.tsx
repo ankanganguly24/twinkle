@@ -7,8 +7,10 @@ import { type Profile, profileSchema } from "./profile";
 import { Onboarding } from "./onboarding";
 import { Studio } from "@/features/studio/studio";
 import { Button } from "@/components/ui/button";
+import type { DashboardScreen } from "@/features/studio/dashboard-state";
+import type { Profile as CreatorProfile } from "./profile";
 type Session = { uid: string | null; profile: Profile | null };
-export function SessionPage({ setup = false }: { setup?: boolean }) {
+export function SessionPage({ setup = false, screen = "home" }: { setup?: boolean; screen?: DashboardScreen }) {
   const router = useRouter();
   const [session, setSession] = useState<Session>();
   const [error, setError] = useState(false);
@@ -88,11 +90,17 @@ export function SessionPage({ setup = false }: { setup?: boolean }) {
     else sessionStorage.setItem("twinkle.profile", JSON.stringify(profile));
     router.replace("/dashboard");
   }
+  async function updateProfile(profile: CreatorProfile) {
+    if (!session) throw Error("No active session");
+    if (session.uid) await saveProfile(session.uid, profile);
+    else sessionStorage.setItem("twinkle.profile", JSON.stringify(profile));
+    setSession({ ...session, profile });
+  }
   if (setup || !session.profile)
     return (
       <Onboarding initial={session.profile} finish={finish} logout={logout} />
     );
   return (
-    <Studio profile={session.profile} guest={!session.uid} logout={logout} />
+    <Studio profile={session.profile} logout={logout} screen={screen} onUpdateProfile={updateProfile} />
   );
 }

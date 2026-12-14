@@ -12,7 +12,15 @@ const editOptions = [
   "Add visuals",
 ];
 
-export function EditBrief({ sample = false }: { sample?: boolean }) {
+export function EditBrief({
+  sample = false,
+  value,
+  onChange,
+}: {
+  sample?: boolean;
+  value?: string;
+  onChange?: (value: string) => void;
+}) {
   const id = useId();
   const [attachments, setAttachments] = useState<File[]>([]);
   return (
@@ -45,9 +53,16 @@ export function EditBrief({ sample = false }: { sample?: boolean }) {
         maxLength={1000}
         className="min-w-0 border bg-background p-2 text-sm"
         placeholder="Keep the pause before the punchline."
-        defaultValue={
-          sample ? "Show my photo when I mention my knee." : undefined
-        }
+        {...(value === undefined
+          ? {
+              defaultValue: sample
+                ? "Show my photo when I mention my knee."
+                : undefined,
+            }
+          : {
+              value,
+              onChange: (event) => onChange?.(event.currentTarget.value),
+            })}
       />
       {!sample && (
         <>

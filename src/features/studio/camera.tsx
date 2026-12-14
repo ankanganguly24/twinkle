@@ -170,9 +170,11 @@ function CameraCapture({ onCapture }: { onCapture: (file: File) => void }) {
 export function Camera({
   disabled,
   onCapture,
+  label = "Record",
 }: {
   disabled: boolean;
   onCapture: (file: File) => void;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -180,7 +182,7 @@ export function Camera({
       <DialogTrigger asChild>
         <Button variant="outline" type="button" disabled={disabled}>
           <Video />
-          Record
+          {label}
         </Button>
       </DialogTrigger>
       <DialogContent>

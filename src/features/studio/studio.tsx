@@ -1,129 +1,126 @@
 "use client";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Clapperboard, UserRound, LogOut, CreditCard } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  ArrowRight, BadgeHelp, Check, Clapperboard, Flame, FolderKanban, Home,
+  Lightbulb, LogOut, Menu, Sparkles, UserRound, Video, X,
+} from "lucide-react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Switch } from "@/components/ui/switch";
-import { Selection } from "@/features/pricing/selection";
+import { Progress } from "@/components/ui/progress";
 import type { Profile } from "@/features/account/profile";
-import { direction } from "./direction";
+import { niches, formats, languages } from "@/features/account/profile";
+import { fitnessWeek } from "@/features/marketing/fitness-examples";
+import { Camera } from "./camera";
 import { Preview } from "./preview";
-export function Studio({
-  profile,
-  guest,
-  logout,
-}: {
-  profile: Profile;
-  guest: boolean;
-  logout: () => Promise<void>;
-}) {
-  const [silent, setSilent] = useState(profile.format === "Silent vlog");
-  const [tab, setTab] = useState("shoot");
-  const [requestedIdea, setRequestedIdea] = useState(0);
-  useEffect(() => {
-    if (!requestedIdea) return;
-    const frame = requestAnimationFrame(() => {
-      const heading = document.getElementById("studio-shot-list");
-      heading?.scrollIntoView({ block: "nearest" });
-      heading?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [requestedIdea]);
-  return (
-    <main className="min-h-svh bg-background">
-      <header className="h-20 px-5 md:px-9 flex items-center justify-between bg-card border-b">
-        <Brand />
-        <div className="flex items-center gap-3">
-          <span className="hidden sm:inline">
-            {guest ? "Guest studio" : "My studio"}
-          </span>
-          <Button variant="outline" asChild>
-            <Link href="/pricing">Pricing</Link>
-          </Button>
-          <Button variant="ghost" aria-label="Log out" onClick={logout}>
-            <LogOut />
-          </Button>
-        </div>
-      </header>
-      <div className="grid lg:grid-cols-[480px_1fr] min-h-[calc(100svh-5rem)]">
-        <Tabs
-          value={tab}
-          onValueChange={setTab}
-          orientation="vertical"
-          className="bg-card border-r gap-0"
-        >
-          <TabsList className="h-full w-20 flex-col justify-start px-0 py-6 bg-card border-r">
-            {(
-              [
-                [Clapperboard, "Shoot"],
-                [UserRound, "Profile"],
-                [CreditCard, "Plan"],
-              ] as const
-            ).map(([Icon, title]) => (
-              <TabsTrigger
-                key={String(title)}
-                value={String(title).toLowerCase()}
-                className="flex-none flex-col w-full h-20 text-xs text-foreground data-[state=active]:bg-secondary data-[state=active]:shadow-none data-[state=active]:border-l-primary"
-              >
-                <Icon className="size-5" />
-                {String(title)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          <div className="flex-1 min-w-0 px-5 py-9 md:p-9 break-words">
-            <div className="kicker">{profile.niche} studio</div>
-            <h1 className="text-4xl mt-4 mb-8">Hi, {profile.name}</h1>
-            <TabsContent value="shoot">
-              <h2 className="text-2xl" id="studio-shot-list" tabIndex={-1}>
-                Your shot list
-              </h2>
-              <label className="flex justify-between items-center py-5 border-b text-sm font-ui">
-                No talking today
-                <Switch checked={silent} onCheckedChange={setSilent} />
-              </label>
-              <ol>
-                {direction(profile, silent).map(([time, cue]) => (
-                  <li className="py-4 border-b" key={time}>
-                    <b className="text-sm">{time}</b>
-                    <p className="mt-1">{cue}</p>
-                  </li>
-                ))}
-              </ol>
-              <p className="mt-6 text-sm">
-                Suggested {silent ? "silent" : "spoken"} sequence ·{" "}
-                {profile.language} captions
-              </p>
-            </TabsContent>
-            <TabsContent value="profile">
-              <h2 className="text-2xl mb-5">Creator profile</h2>
-              <p>
-                {profile.niche} · {profile.format}
-              </p>
-              <p>{profile.language} captions</p>
-              {guest && (
-                <p className="my-3">Guest details last only in this tab.</p>
-              )}
-              <Button className="mt-6" asChild>
-                <Link href="/onboarding">Edit profile</Link>
-              </Button>
-            </TabsContent>
-            <TabsContent value="plan">
-              <h2 className="text-2xl mb-4">Your plan</h2>
-              <Selection />
-            </TabsContent>
-          </div>
-        </Tabs>
-        <section className="order-first flex justify-center items-start p-6 bg-border/50 lg:order-none">
-          <Preview
-            onFindIdea={() => {
-              setTab("shoot");
-              setRequestedIdea((count) => count + 1);
-            }}
-          />
-        </section>
-      </div>
-    </main>
-  );
+import { Projects } from "./projects";
+import { useDashboard, lastSevenDays, type DashboardScreen, type IdeaMode } from "./dashboard-state";
+
+const navGroups = [
+  { title: "Create", items: [{ screen: "home", label: "Today", href: "/dashboard", icon: Home }, { screen: "editor", label: "Editor", href: "/dashboard/editor", icon: Clapperboard }] },
+  { title: "Your studio", items: [{ screen: "projects", label: "Projects", href: "/dashboard/projects", icon: FolderKanban }, { screen: "ideas", label: "Ideas & inspirations", href: "/dashboard/ideas", icon: Lightbulb }] },
+  { title: "Account", items: [{ screen: "help", label: "Help & support", href: "/dashboard/help", icon: BadgeHelp }, { screen: "profile", label: "Profile", href: "/dashboard/profile", icon: UserRound }] },
+] as const;
+
+const routeInfo: Record<DashboardScreen, { title: string; eyebrow: string }> = {
+  home: { title: "Today", eyebrow: "Your creator workspace" },
+  editor: { title: "Editor", eyebrow: "Make something worth sharing" },
+  projects: { title: "Projects", eyebrow: "Your work, all in one place" },
+  ideas: { title: "Ideas & inspirations", eyebrow: "A little help with what to make" },
+  help: { title: "Help & support", eyebrow: "Answers for your next step" },
+  profile: { title: "Profile", eyebrow: "Your creator setup" },
+};
+
+function PageHeading({ eyebrow, title, children }: { eyebrow: string; title: string; children?: React.ReactNode }) {
+  return <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="font-ui text-xs font-bold uppercase tracking-[.16em] text-foreground/55">{eyebrow}</p><h1 className="mt-2 text-4xl md:text-5xl">{title}</h1></div>{children}</div>;
+}
+
+function StreakCard({ publishedCount }: { publishedCount: number }) {
+  const { activity, recordDailyLogin } = useDashboard();
+  const days = lastSevenDays(activity);
+  useEffect(() => recordDailyLogin(), [recordDailyLogin]);
+  const current = activity?.currentStreak ?? 0;
+  const best = activity?.bestStreak ?? 0;
+  const nextMilestone = current < 3 ? 3 : current < 7 ? 7 : current < 14 ? 14 : 30;
+  return <section className="rounded-2xl border bg-card p-5 shadow-sm md:p-6" aria-labelledby="streak-title">
+    <div className="flex items-start justify-between gap-4"><div><p className="font-ui text-xs font-bold uppercase tracking-wider text-muted-foreground">Your rhythm</p><h2 id="streak-title" className="mt-2 text-2xl">Show up, your way.</h2></div><span className="grid size-11 place-items-center rounded-xl bg-primary/15 text-primary"><Flame className="size-5" /></span></div>
+    <div className="mt-5 grid grid-cols-2 gap-3"><div className="rounded-xl bg-background p-4"><p className="text-3xl font-semibold">{current}<span className="ml-1 text-sm font-normal text-muted-foreground">days</span></p><p className="mt-1 text-xs text-muted-foreground">Current check-in streak</p></div><div className="rounded-xl bg-background p-4"><p className="text-3xl font-semibold">{best}<span className="ml-1 text-sm font-normal text-muted-foreground">days</span></p><p className="mt-1 text-xs text-muted-foreground">Personal best</p></div></div>
+    <div className="mt-5"><div className="flex items-center justify-between"><p className="text-sm font-semibold">Last 7 days</p><p className="text-xs text-muted-foreground">Dashboard check-ins</p></div><div className="mt-3 grid grid-cols-7 gap-2">{days.map(day => <div key={day.key} className="text-center"><div className={`mx-auto grid aspect-square max-w-11 place-items-center rounded-xl border ${day.checkedIn ? "border-primary bg-primary text-primary-foreground" : "border-dashed bg-background text-muted-foreground"}`} aria-label={`${day.label}: ${day.checkedIn ? "checked in" : "no check-in yet"}`} title={day.checkedIn ? "Checked in" : "No check-in yet"}>{day.checkedIn ? <Check className="size-4" /> : <span className="size-1.5 rounded-full bg-current opacity-30" />}</div><span className={`mt-1 block text-[10px] ${day.today ? "font-bold text-foreground" : "text-muted-foreground"}`}>{day.label}</span></div>)}</div></div>
+    <div className="mt-5 rounded-xl bg-secondary/70 p-4"><div className="flex items-center justify-between gap-3 text-sm"><span className="font-semibold"><Sparkles className="mr-1.5 inline size-4 text-primary" />Next little milestone</span><span>{current}/{nextMilestone} days</span></div><Progress value={Math.min(100, current / nextMilestone * 100)} className="mt-3 h-2" aria-label={`Progress to ${nextMilestone} day check-in milestone`} /><p className="mt-2 text-xs text-muted-foreground">{current >= nextMilestone ? "You reached a new milestone. Take a moment to celebrate." : `${nextMilestone - current} more ${nextMilestone - current === 1 ? "day" : "days"} to your next badge.`} Missing a day is okay; start again whenever you’re ready.</p></div>
+    <div className="mt-4 border-t pt-4 text-xs text-muted-foreground">{publishedCount} of 30 challenge posts marked published · progress at your pace</div>
+  </section>;
+}
+
+function HomePage({ profile }: { profile: Profile }) {
+  const router = useRouter();
+  const { draft, publishedCount, setDirections, setIdeaMode, setFiles } = useDashboard();
+  const [mode, setMode] = useState<IdeaMode>("spoken");
+  const [situation, setSituation] = useState("");
+  const idea = fitnessWeek[0];
+  function start(modeValue: IdeaMode, directions: string) { setIdeaMode(modeValue); setDirections(directions); router.push("/dashboard/editor"); }
+  function adapt(value: string) {
+    const lower = value.toLowerCase(); setSituation(value);
+    if (/loud|nois|can't speak|cannot speak|quiet|no talking|no voice/.test(lower)) { setMode("quiet"); setIdeaMode("quiet"); }
+    else if (/already|clips|footage|recorded/.test(lower)) { setMode("existing"); setIdeaMode("existing"); }
+    else { setMode("spoken"); setIdeaMode("spoken"); }
+  }
+  const shots = mode === "quiet" ? ["Wide side angle · Text: Set your feet about shoulder-width apart.", "One slow squat · Text: Sit between your hips; keep your chest tall.", "Hold your standing position · Text: Keep your heels grounded."] : mode === "existing" ? ["Pick the clearest side-angle squat you already have.", "Show the rep where your feet and hips are in frame.", "Add one short form cue on screen."] : idea.shots;
+  const brief = shots.map((shot, i) => `Shot ${i + 1}: ${shot}`).join("\n");
+  return <div className="mx-auto max-w-6xl">
+    <PageHeading eyebrow={`${profile.niche} creator · Day ${Math.min(30, publishedCount + 1)} of your challenge`} title={`Hey, ${profile.name.split(" ")[0]}.`}><span className="rounded-xl bg-card px-4 py-3 text-sm shadow-sm"><Flame className="mr-2 inline size-4 text-primary" />{useDashboard().activity?.currentStreak ?? 0} day streak</span></PageHeading>
+    {draft && <section className="mb-5 flex flex-col justify-between gap-3 rounded-2xl border-2 border-primary/40 bg-primary/10 p-5 sm:flex-row sm:items-center"><div><p className="text-xs font-bold uppercase tracking-wider text-primary">Pick up where you left off</p><h2 className="mt-1 text-xl font-semibold">{draft.title}</h2><p className="text-sm text-muted-foreground">{draft.files.length} source {draft.files.length === 1 ? "clip" : "clips"} · saved in this session</p></div><Button onClick={() => router.push("/dashboard/editor")}>Continue editing <ArrowRight /></Button></section>}
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,.8fr)]">
+      <section className="overflow-hidden rounded-2xl border bg-card shadow-sm"><div className="bg-[#f5eee4] p-5 md:p-8"><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-foreground/60"><span className="grid size-8 place-items-center rounded-xl bg-white"><Lightbulb className="size-4 text-primary" /></span>Today’s idea · 5 minutes to film</div><h2 className="mt-5 max-w-2xl text-3xl md:text-4xl">{idea.title}</h2><p className="mt-3 max-w-xl text-foreground/70">{idea.hook}</p><blockquote className="mt-5 rounded-xl border-l-4 border-primary bg-white/80 p-4 font-semibold">“A squat feels steadier when your feet are set first.”</blockquote></div>
+        <div className="p-5 md:p-8"><div className="grid gap-2">{shots.map((shot, i) => <p key={shot} className="flex gap-3 text-sm"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold">{i + 1}</span>{shot}</p>)}</div><div className="mt-5 flex flex-wrap gap-2"><Button onClick={() => start(mode, brief)}>Make this video <ArrowRight /></Button><Button variant="outline" onClick={() => router.push("/dashboard/ideas")}>More ideas</Button></div><div className="mt-6 border-t pt-5"><label htmlFor="situation" className="text-sm font-semibold">Something changed today?</label><p className="mt-1 text-xs text-muted-foreground">Tell Twinkle and we’ll reshape the plan.</p><div className="mt-2 flex flex-col gap-2 sm:flex-row"><input id="situation" className="min-h-11 flex-1 rounded-xl border bg-background px-3 text-sm" placeholder="Too loud to record, or I already have clips" value={situation} onChange={e => adapt(e.target.value)} /><Button variant="outline" onClick={() => start(mode, brief)}>Update plan</Button></div><div className="mt-2 flex flex-wrap gap-2"><Button variant="ghost" size="sm" onClick={() => adapt("Too loud to record")}>Too loud to record</Button><Button variant="ghost" size="sm" onClick={() => adapt("I already have clips")}>I already have clips</Button></div></div></div></section>
+      <div className="grid gap-5"><section className="rounded-2xl border bg-card p-5 shadow-sm"><h2 className="text-xl font-semibold">Ready when you are.</h2><p className="mt-1 text-sm text-muted-foreground">Your clips stay on this device.</p><div className="mt-4 grid gap-2"><Camera disabled={false} label="Record a take" onCapture={file => { setFiles([file]); router.push("/dashboard/editor"); }} /><label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border bg-background px-4 text-sm font-semibold hover:bg-secondary"><Video className="size-4" />Upload footage<input className="sr-only" type="file" accept="video/*" multiple onChange={e => { const files = Array.from(e.target.files ?? []).slice(0, 6); e.currentTarget.value = ""; if (files.length) { setFiles(files); router.push("/dashboard/editor"); } }} /></label></div><p className="mt-2 text-center text-xs text-muted-foreground">Up to 6 clips · local preview · no cloud upload</p></section><StreakCard publishedCount={publishedCount} /><section className="rounded-2xl bg-[#f3e3d7] p-5 text-foreground"><p className="text-xs font-bold uppercase tracking-widest text-foreground/55">A small win</p><h2 className="mt-2 text-xl font-semibold">Your first post is the hardest. The next one gets easier.</h2><div className="mt-4 flex items-center justify-between text-sm"><span>{publishedCount} / 30 posts</span><span>{Math.round(publishedCount / 30 * 100)}%</span></div><Progress value={publishedCount / 30 * 100} className="mt-2 h-2 bg-white/70"/><p className="mt-3 text-xs text-foreground/65">No perfect streak needed. Just keep learning from each video.</p></section></div>
+    </div>
+  </div>;
+}
+
+function EditorPage() {
+  const { draft, directions, setDirections, files, setFiles } = useDashboard();
+  const router = useRouter();
+  return <div className="mx-auto max-w-6xl"><PageHeading eyebrow="Your local editing desk" title="Make this video yours."/><p className="mb-6 max-w-2xl text-muted-foreground">Record or upload a take, choose your edit options, and write directions. Your footage stays in this browser session.</p>{draft && <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4"><div><p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Session draft</p><p className="font-semibold">{draft.title}</p></div><Button variant="outline" onClick={() => router.push("/dashboard/projects")}>View in Projects</Button></div>}<div className="grid items-start gap-6 lg:grid-cols-[minmax(0,.8fr)_minmax(370px,1fr)]"><Preview onFindIdea={() => router.push("/dashboard/ideas")} incomingFiles={files} onIncomingFilesConsumed={() => {}} onClipsChange={() => {}} directions={directions} onDirectionsChange={setDirections} onFilesChange={setFiles}/><section className="rounded-2xl bg-secondary p-5 md:p-7"><h2 className="text-2xl">Before you start</h2><ul className="mt-4 grid gap-3 text-sm"><li>Talking-video projects: keep sources under 500 MB and 3 minutes.</li><li>Vertical footage works best in the 9:16 preview.</li><li>Attach photos or clips to a spoken moment if useful.</li></ul><div className="mt-5 rounded-xl bg-card p-4 text-xs">Nothing is uploaded here. Cloud editing or saving will ask first.</div><Button className="mt-5" variant="outline" onClick={() => router.push("/dashboard/projects")}>Open Projects <ArrowRight /></Button></section></div></div>;
+}
+
+function IdeasPage() {
+  const { setDirections, setIdeaMode } = useDashboard(); const router = useRouter();
+  return <div className="mx-auto max-w-6xl"><PageHeading eyebrow="A prompt for the days you feel stuck" title="What could you make?"/><p className="mb-7 max-w-2xl text-muted-foreground">Small, filmable ideas for a fitness creator. Choose one and its shot plan will be ready in your editor.</p><div className="grid gap-4 md:grid-cols-2">{fitnessWeek.map((idea, index) => <article key={idea.title} className="overflow-hidden rounded-2xl border bg-card shadow-sm"><div className="flex items-center justify-between bg-[#f5eee4] p-5"><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold">{idea.day} · {idea.format}</span><span className="font-ui text-xs text-muted-foreground">0{index + 1}</span></div><div className="p-5"><h2 className="text-2xl font-semibold">{idea.title}</h2><p className="mt-2 text-muted-foreground">{idea.hook}</p><ol className="mt-5 grid gap-2">{idea.shots.map((shot, i) => <li key={shot} className="flex gap-3 text-sm"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold">{i + 1}</span>{shot}</li>)}</ol><Button className="mt-5" onClick={() => { const mode: IdeaMode = idea.prompt.includes("loud") ? "quiet" : idea.prompt.includes("already") ? "existing" : "spoken"; setIdeaMode(mode); setDirections(idea.shots.map((shot, i) => `Shot ${i + 1}: ${shot}`).join("\n")); router.push("/dashboard/editor"); }}>Make this video <ArrowRight /></Button></div></article>)}</div><div className="mt-6 rounded-2xl bg-[#e9eaf5] p-6 text-foreground"><p className="text-sm text-foreground/55">Need a nudge?</p><h2 className="mt-1 text-2xl">Start with what you already know.</h2><p className="mt-2 max-w-xl text-sm text-foreground/70">One cue, one rep, one honest takeaway is enough for a useful first video.</p></div></div>;
+}
+
+function HelpPage() {
+  const questions = [{ q: "Where do my recordings go?", a: "Recordings and uploads stay in this browser session. They are not sent to Twinkle or stored in cloud storage." }, { q: "What should I record first?", a: "Start with one fitness cue you use yourself. Today gives you a three-shot plan you can film in a few minutes." }, { q: "Why can’t I see an automatic export?", a: "The current workspace helps you plan and preview locally. Automatic editing and MP4 export are not enabled yet." }, { q: "What happens if I leave this page?", a: "Your project files are held in memory for this session. Download or keep your source clips on your device before closing the browser." }];
+  return <div className="mx-auto max-w-5xl"><PageHeading eyebrow="We can help you get unstuck" title="Help & support"/><div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]"><section className="rounded-2xl border bg-card p-5 md:p-7"><h2 className="text-xl font-semibold">Common questions</h2><div className="mt-3 divide-y">{questions.map(item => <details key={item.q} className="py-4"><summary className="cursor-pointer font-semibold">{item.q}</summary><p className="mt-2 text-sm leading-6 text-muted-foreground">{item.a}</p></details>)}</div></section><div className="grid content-start gap-5"><section className="rounded-2xl bg-[#e9eaf5] p-6 text-foreground"><span className="grid size-10 place-items-center rounded-xl bg-white"><BadgeHelp /></span><h2 className="mt-4 text-2xl">A good first take is a real take.</h2><p className="mt-2 text-sm text-foreground/70">Keep it short, put your phone where your whole movement is visible, and let one clear idea lead.</p><Link className="mt-5 inline-flex items-center gap-2 text-sm font-semibold underline underline-offset-4" href="/dashboard">Back to Today <ArrowRight className="size-4"/></Link></section><section className="rounded-2xl border bg-card p-5"><h2 className="font-semibold">Your media & privacy</h2><p className="mt-2 text-sm text-muted-foreground">Files are kept in this browser session. Twinkle will ask before any cloud editing or saving is added.</p><Link className="mt-4 inline-flex text-sm font-semibold underline underline-offset-4" href="/dashboard/projects">Read project storage details</Link></section></div></div></div>;
+}
+
+function ProfilePage({ profile, onSave }: { profile: Profile; onSave: (profile: Profile) => Promise<void> }) {
+  const [form, setForm] = useState(profile);
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setSaving(true); setError(""); setSaved(false);
+    try { await onSave(form); setSaved(true); }
+    catch { setError("Your changes could not be saved. Please try again."); }
+    finally { setSaving(false); }
+  }
+  const fieldClass = "mt-2 min-h-11 w-full rounded-xl border bg-background px-3 text-sm";
+  return <div className="mx-auto max-w-5xl"><PageHeading eyebrow="Your creator setup" title="Profile"/><form onSubmit={submit} className="rounded-2xl border bg-card p-6 shadow-sm md:p-8"><div className="flex items-center gap-4 border-b pb-6"><span className="grid size-14 place-items-center rounded-2xl bg-primary/15 text-xl font-bold text-primary">{form.name.slice(0,1).toUpperCase()}</span><div><h2 className="text-2xl font-semibold">{form.name}</h2><p className="text-sm text-muted-foreground">Your Twinkle creator profile</p></div></div><div className="grid gap-5 pt-6 sm:grid-cols-2"><label className="text-sm font-semibold">Name<input className={fieldClass} value={form.name} maxLength={48} required onChange={e => setForm({ ...form, name: e.target.value })}/></label><label className="text-sm font-semibold">Creator focus<select className={fieldClass} value={form.niche} onChange={e => setForm({ ...form, niche: e.target.value as Profile["niche"] })}>{niches.map(value => <option key={value}>{value}</option>)}</select></label><label className="text-sm font-semibold">Video style<select className={fieldClass} value={form.format} onChange={e => setForm({ ...form, format: e.target.value as Profile["format"] })}>{formats.map(value => <option key={value}>{value}</option>)}</select></label><label className="text-sm font-semibold">Caption language<select className={fieldClass} value={form.language} onChange={e => setForm({ ...form, language: e.target.value as Profile["language"] })}>{languages.map(value => <option key={value}>{value}</option>)}</select></label></div><div className="mt-6 flex flex-wrap items-center gap-3"><Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button>{saved && <span role="status" className="text-sm text-green-700">Profile updated.</span>}{error && <span role="alert" className="text-sm text-destructive">{error}</span>}</div></form><section className="mt-5 rounded-2xl bg-secondary p-6"><h2 className="text-xl font-semibold">Your creative direction</h2><p className="mt-2 max-w-2xl text-sm text-muted-foreground">Twinkle helps first-time fitness creators turn an idea or a rough take into a video that still sounds and feels like them.</p><Button asChild variant="outline" className="mt-4"><Link href="/pricing">View plans <ArrowRight /></Link></Button></section></div>;
+}
+
+export function Studio({ profile, logout, screen = "home", onUpdateProfile }: { profile: Profile; logout: () => Promise<void>; screen?: DashboardScreen; onUpdateProfile: (profile: Profile) => Promise<void> }) {
+  const pathname = usePathname(); const router = useRouter(); const { draft, markPublished, recordDailyLogin } = useDashboard();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const content = routeInfo[screen];
+  useEffect(() => { recordDailyLogin(); }, [recordDailyLogin]);
+  return <div className="min-h-svh bg-[#f6f5f1] text-foreground">
+    <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur"><div className="flex h-16 items-center justify-between gap-4 px-4 md:px-6"><div className="flex items-center gap-3"><button className="grid size-10 place-items-center rounded-xl border md:hidden" aria-label={mobileOpen ? "Close navigation" : "Open navigation"} onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X className="size-5"/> : <Menu className="size-5"/>}</button><Brand/><span className="hidden border-l pl-3 text-sm text-muted-foreground sm:inline">Creator studio</span></div><div className="flex items-center gap-3"><Link href="/dashboard/profile" className="grid size-9 place-items-center rounded-xl bg-secondary font-semibold" aria-label="Open profile">{profile.name.slice(0,1).toUpperCase()}</Link><Button variant="ghost" size="icon" aria-label="Log out" onClick={logout}><LogOut className="size-4"/></Button></div></div></header>
+    <div className="mx-auto grid min-h-[calc(100svh-4rem)] max-w-[1600px] md:grid-cols-[248px_minmax(0,1fr)]">
+      <aside className={`fixed inset-x-0 top-16 z-20 max-h-[calc(100svh-4rem)] overflow-auto border-b bg-background p-4 md:sticky md:top-16 md:block md:h-[calc(100svh-4rem)] md:border-b-0 md:border-r ${mobileOpen ? "block" : "hidden"}`}>{navGroups.map(group => <div key={group.title} className="mb-5"><p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-muted-foreground">{group.title}</p><nav className="grid gap-1">{group.items.map(item => { const active = item.screen === "home" ? pathname === item.href : pathname.startsWith(item.href); const Icon = item.icon; return <Link key={item.screen} href={item.href} onClick={() => setMobileOpen(false)} aria-current={active ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${active ? "bg-primary/15 text-foreground" : "text-foreground/65 hover:bg-secondary hover:text-foreground"}`}><Icon className={`size-4 ${active ? "text-primary" : ""}`}/>{item.label}{active && <span className="ml-auto size-1.5 rounded-full bg-primary"/>}</Link>; })}</nav></div>)}</aside>
+      <main className="min-w-0 px-4 py-6 pb-24 sm:px-6 md:px-8 md:py-8 md:pb-8"><div className="mb-6"><p className="text-xs text-muted-foreground">{content.eyebrow}</p><p className="mt-1 text-sm font-semibold">{content.title}</p></div>{screen === "home" && <HomePage profile={profile}/ >}{screen === "editor" && <EditorPage/>}{screen === "projects" && <Projects draft={draft} onContinue={() => router.push("/dashboard/editor")} onToday={() => router.push("/dashboard")} onPublished={markPublished}/ >}{screen === "ideas" && <IdeasPage/>}{screen === "help" && <HelpPage/>}{screen === "profile" && <ProfilePage profile={profile} onSave={onUpdateProfile}/>}<footer className="mt-10 flex flex-wrap justify-between gap-3 border-t pt-5 text-xs text-muted-foreground"><span>Twinkle · make a little something today.</span><Link href="/pricing" className="underline underline-offset-4">Plans</Link></footer></main>
+    </div>
+    <nav aria-label="Quick navigation" className="fixed inset-x-3 bottom-3 z-20 grid grid-cols-4 rounded-2xl border bg-background/95 p-1.5 shadow-lg backdrop-blur md:hidden">{[navGroups[0].items[0], navGroups[0].items[1], navGroups[1].items[0], navGroups[1].items[1]].map(item => { const Icon = item.icon; const active = item.screen === "home" ? pathname === item.href : pathname.startsWith(item.href); return <Link key={item.screen} href={item.href} aria-current={active ? "page" : undefined} className={`flex flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-semibold ${active ? "bg-primary/15 text-foreground" : "text-muted-foreground"}`}><Icon className="size-4"/>{item.screen === "ideas" ? "Ideas" : item.label}</Link>; })}</nav>
+  </div>;
 }

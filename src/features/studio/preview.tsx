@@ -1,16 +1,33 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Film, Trash2, Lightbulb } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Camera } from "./camera";
 import { EditBrief } from "./edit-brief";
 
-type Clip = { src: string; name: string };
-export function Preview({ onFindIdea }: { onFindIdea: () => void }) {
+type Clip = { src: string; name: string; size: number; file: File };
+export function Preview({
+  onFindIdea,
+  incomingFiles,
+  onIncomingFilesConsumed,
+  onClipsChange,
+  directions,
+  onDirectionsChange,
+  onFilesChange,
+}: {
+  onFindIdea: () => void;
+  incomingFiles: File[] | null;
+  onIncomingFilesConsumed: () => void;
+  onClipsChange: (files: { name: string; size: number }[]) => void;
+  directions: string;
+  onDirectionsChange: (value: string) => void;
+  onFilesChange: (files: File[]) => void;
+}) {
   const [clips, setClips] = useState<Clip[]>([]);
   const [index, setIndex] = useState(0);
   const [error, setError] = useState("");
   const currentClips = useRef<Clip[]>([]);
+  const lastIncomingFiles = useRef<File[] | null>(null);
   useEffect(
     () => () => {
       for (const clip of currentClips.current) URL.revokeObjectURL(clip.src);
@@ -18,7 +35,7 @@ export function Preview({ onFindIdea }: { onFindIdea: () => void }) {
     [],
   );
 
-  function updateClips(files: File[], append = false) {
+  const updateClips = useCallback((files: File[], append = false, persist = true) => {
     const previous = currentClips.current;
     const preserved = append ? previous : [];
     if (
@@ -33,6 +50,8 @@ export function Preview({ onFindIdea }: { onFindIdea: () => void }) {
       ...files.map((file) => ({
         src: URL.createObjectURL(file),
         name: file.name,
+        size: file.size,
+        file,
       })),
     ];
     if (!append) for (const clip of previous) URL.revokeObjectURL(clip.src);
@@ -40,9 +59,18 @@ export function Preview({ onFindIdea }: { onFindIdea: () => void }) {
     setClips(next);
     setIndex(preserved.length);
     setError("");
-  }
+    onClipsChange(next.map(({ name, size }) => ({ name, size })));
+    if (persist) onFilesChange(next.map((clip) => clip.file));
+  }, [onClipsChange, onFilesChange]);
+
+  useEffect(() => {
+    if (!incomingFiles || lastIncomingFiles.current === incomingFiles) return;
+    lastIncomingFiles.current = incomingFiles;
+    updateClips(incomingFiles, false, false);
+    onIncomingFilesConsumed();
+  }, [incomingFiles, onIncomingFilesConsumed, updateClips]);
   return (
-    <div className="flex flex-col items-center gap-5 w-full">
+    <div className="flex w-full flex-col items-center gap-5">
       <div
         className="flex flex-wrap justify-center gap-2"
         aria-label="Start a take"
@@ -120,7 +148,7 @@ export function Preview({ onFindIdea }: { onFindIdea: () => void }) {
         </div>
       )}
       <div className="w-full max-w-xl">
-        <EditBrief />
+        <EditBrief value={directions} onChange={onDirectionsChange} />
       </div>
     </div>
   );
