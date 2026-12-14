@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  match /profiles/{uid} {
+    function owner() {return request.auth != null && request.auth.uid == uid;}
+    function valid(p) {
+     return p.keys().hasOnly(['name','niche','format','language'])
+       && p.name is string && p.name.size() >= 1 && p.name.size() <= 48
+       && p.niche in ['Fitness','Lifestyle','Travel','Learning']
+       && p.format in ['Talking head','Silent vlog','A bit of both']
+       && p.language in ['English','Hinglish'];
+    }
+    allow get, delete: if owner();
+    allow create, update: if owner() && valid(request.resource.data);
+  }
+ }
+}

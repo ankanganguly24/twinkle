@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+*.log
+test-results/
+playwright-report/
+.firebase/
+*.pem
+*serviceAccount*.json

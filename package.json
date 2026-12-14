@@ -1,0 +1,46 @@
+{
+  "name": "twinkle",
+  "version": "1.0.0",
+  "description": "Personal creative direction for Reels and Shorts",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "build": "next build --webpack",
+    "dev": "next dev -H 127.0.0.1",
+    "start": "next start",
+    "lint": "eslint .",
+    "e2e": "playwright test",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run lint && npm run typecheck && npm test"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "firebase": "^13.5.0",
+    "lucide-react": "^1.91.0",
+    "next": "^16.5.1",
+    "radix-ui": "^1.8.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "prettier": "^3.10.3",
+    "shadcn": "^4.24.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  }
+}

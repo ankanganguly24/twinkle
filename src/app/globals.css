@@ -1,0 +1,136 @@
+@import "tailwindcss";
+@theme {
+  --color-*: initial;
+  --color-primary: #fe522d;
+  --color-foreground: #050505;
+  --color-muted-foreground: #717070;
+  --color-background: #f8f9f4;
+  --color-secondary: #f8f1ea;
+  --color-border: #e4e4e4;
+  --color-card: #ffffff;
+  --color-primary-foreground: var(--color-foreground);
+  --color-secondary-foreground: var(--color-foreground);
+  --color-accent: var(--color-border);
+  --color-accent-foreground: var(--color-foreground);
+  --color-muted: var(--color-background);
+  --color-input: var(--color-muted-foreground);
+  --color-ring: var(--color-primary);
+  --color-destructive: var(--color-foreground);
+  --color-card-foreground: var(--color-foreground);
+}
+@theme inline {
+  --font-sans: var(--manrope), sans-serif;
+  --font-ui: var(--inter), sans-serif;
+}
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  button:not(:disabled),
+  a {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ring);
+    outline-offset: 4px;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: -0.055em;
+    line-height: 1.06;
+  }
+  h1,
+  h2 {
+    font-size: clamp(2.6rem, 5vw, 4.5rem);
+  }
+  h3 {
+    font-size: 1.65rem;
+  }
+  p {
+    line-height: 1.55;
+  }
+}
+@layer components {
+  .wrap {
+    width: min(1160px, 90%);
+    margin-inline: auto;
+  }
+  .kicker {
+    @apply text-xs font-semibold uppercase font-ui tracking-widest inline-flex items-center gap-2;
+  }
+  .kicker:before {
+    content: "";
+    @apply size-2 bg-primary;
+  }
+  .title {
+    font-size: clamp(4rem, 8.55vw, 7.5rem);
+    letter-spacing: -0.065em;
+    word-spacing: 0.045em;
+    line-height: 0.99;
+    font-weight: 700;
+  }
+  .art {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    aspect-ratio: 1/1.04;
+  }
+  .art:before {
+    content: "";
+    position: absolute;
+    inset: 12% 6% 6%;
+    border-radius: 50%;
+    background: var(--color-primary);
+  }
+  .art:after {
+    content: "";
+    position: absolute;
+    inset: 50% 1% 5% 10%;
+    z-index: -1;
+    background: radial-gradient(var(--color-foreground) 1px, transparent 1.4px)
+      0 0/7px 7px;
+    mask-image: linear-gradient(
+      155deg,
+      transparent 20%,
+      black 70%,
+      transparent 90%
+    );
+  }
+  .print {
+    position: absolute;
+    width: 39%;
+    height: 58%;
+    top: 20%;
+    border: 7px solid var(--color-card);
+    box-shadow: 0 8px 20px
+      color-mix(in srgb, var(--color-foreground) 15%, transparent);
+    overflow: hidden;
+  }
+  .phone {
+    position: absolute;
+    height: 104%;
+    width: 74%;
+    left: 15%;
+    bottom: 0;
+    object-fit: contain;
+    transform: rotate(-6deg);
+    filter: drop-shadow(
+      0 12px 10px color-mix(in srgb, var(--color-foreground) 18%, transparent)
+    );
+  }
+  .paper {
+    background-image: url("/grain.svg");
+    background-color: var(--color-background);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
