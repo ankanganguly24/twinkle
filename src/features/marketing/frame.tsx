@@ -1,83 +1,80 @@
-"use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { ArrowUpRight, Menu } from "lucide-react";
 import { Brand } from "@/components/brand";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-  DialogClose,
-} from "@/components/ui/dialog";
-const links = [
-  ["Home", "/"],
-  ["Use Case", "/use-case"],
-  ["Pricing", "/pricing"],
+import { ArrowUp } from "lucide-react";
+import { MarketingHeader } from "./marketing-header";
+
+const footerGroups = [
+  {
+    title: "Explore",
+    links: [
+      ["Home", "/"],
+      ["Use Case", "/use-case"],
+      ["Pricing", "/pricing"],
+      ["Free Tools", "/tools"],
+    ],
+  },
+  {
+    title: "Account",
+    links: [
+      ["Log in", "/login"],
+      ["Sign up", "/signup"],
+    ],
+  },
 ];
+
 export function Frame({ children }: { children: React.ReactNode }) {
-  const path = usePathname();
   return (
-    <div className="paper">
-      <header className="wrap flex items-center justify-between h-20 md:h-24 border-b border-foreground/30">
-        <Brand />
-        <nav className="hidden md:flex gap-10 font-ui text-sm font-medium">
-          {links.map(([text, url]) => (
-            <Link
-              key={url}
-              aria-current={path === url ? "page" : undefined}
-              className="flex items-center gap-2 hover:underline aria-[current=page]:before:size-1.5 aria-[current=page]:before:bg-primary"
-              href={url}
-            >
-              {text}
-            </Link>
-          ))}
-        </nav>
-        <div className="flex gap-3 items-center">
-          <Link
-            className="hidden sm:block font-ui font-medium text-sm mr-3"
-            href="/login"
-          >
-            Log in
-          </Link>
-          <Button asChild className="max-sm:px-3">
-            <Link href="/signup">
-              Get started <ArrowUpRight />
-            </Link>
-          </Button>
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button
-                className="md:hidden"
-                size="icon"
-                variant="ghost"
-                aria-label="Open menu"
-              >
-                <Menu />
-              </Button>
-            </DialogTrigger>
-            <DialogContent aria-describedby={undefined}>
-              <DialogTitle>Menu</DialogTitle>
-              {[...links, ["Log in", "/login"]].map(([text, url]) => (
-                <DialogClose asChild key={url}>
-                  <Link className="py-2" href={url}>
-                    {text}
-                  </Link>
-                </DialogClose>
-              ))}
-            </DialogContent>
-          </Dialog>
-        </div>
-      </header>
-      <main>{children}</main>
+    <div className="paper" id="page-top">
+      <a
+        href="#site-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-card focus:p-4"
+      >
+        Skip to content
+      </a>
+      <MarketingHeader />
+      <main id="site-content">{children}</main>
       <footer className="bg-foreground text-card">
-        <div className="wrap flex items-center flex-wrap justify-between gap-6 border-t border-card/25 py-10">
-          <Brand />
-          <div className="flex gap-6 text-sm">
-            <Link href="/tools">Tools</Link>
-            <Link href="/pricing">Pricing</Link>
-            <Link href="/login">Log in</Link>
+        <div className="wrap pt-12 md:pt-16">
+          <div className="grid gap-10 pb-11 md:grid-cols-[1.3fr_1fr] md:pb-14">
+            <div>
+              <Brand className="w-fit gap-3 text-[clamp(3.3rem,8vw,6.5rem)]" />
+              <p className="mt-3 max-w-xs text-card/75">
+                A creative studio for Reels and Shorts, built around your
+                footage.
+              </p>
+            </div>
+            <nav
+              aria-label="Footer navigation"
+              className="grid grid-cols-2 gap-6 font-ui text-sm"
+            >
+              {footerGroups.map(({ title, links }) => (
+                <div key={title}>
+                  <p className="mb-2 font-semibold">{title}</p>
+                  <ul>
+                    {links.map(([label, path]) => (
+                      <li key={path}>
+                        <Link
+                          className="inline-flex min-h-9 items-center text-card/75 underline-offset-4 hover:text-card hover:underline"
+                          href={path}
+                        >
+                          {label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </nav>
+          </div>
+          <div className="flex min-h-16 items-center justify-between gap-5 border-t border-card/25 font-ui text-xs">
+            <small className="text-xs text-card/75">© Twinkle</small>
+            <a
+              className="inline-flex min-h-11 items-center gap-2 underline-offset-4 hover:underline"
+              href="#page-top"
+            >
+              Back to top{" "}
+              <ArrowUp className="size-4 text-primary" aria-hidden />
+            </a>
           </div>
         </div>
       </footer>

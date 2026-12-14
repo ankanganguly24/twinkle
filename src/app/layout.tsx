@@ -14,6 +14,12 @@ const inter = localFont({
   display: "swap",
 });
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.TWINKLE_SITE_URL ||
+      (process.env.VERCEL_PROJECT_PRODUCTION_URL
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+        : "http://localhost:3000"),
+  ),
   title: {
     default: "Twinkle — Your personal AI video director",
     template: "%s · Twinkle",

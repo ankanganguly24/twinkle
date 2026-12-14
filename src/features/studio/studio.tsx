@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Clapperboard, UserRound, LogOut, CreditCard } from "lucide-react";
 import { Brand } from "@/components/brand";
@@ -20,6 +20,17 @@ export function Studio({
   logout: () => Promise<void>;
 }) {
   const [silent, setSilent] = useState(profile.format === "Silent vlog");
+  const [tab, setTab] = useState("shoot");
+  const [requestedIdea, setRequestedIdea] = useState(0);
+  useEffect(() => {
+    if (!requestedIdea) return;
+    const frame = requestAnimationFrame(() => {
+      const heading = document.getElementById("studio-shot-list");
+      heading?.scrollIntoView({ block: "nearest" });
+      heading?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [requestedIdea]);
   return (
     <main className="min-h-svh bg-background">
       <header className="h-20 px-5 md:px-9 flex items-center justify-between bg-card border-b">
@@ -38,7 +49,8 @@ export function Studio({
       </header>
       <div className="grid lg:grid-cols-[480px_1fr] min-h-[calc(100svh-5rem)]">
         <Tabs
-          defaultValue="shoot"
+          value={tab}
+          onValueChange={setTab}
           orientation="vertical"
           className="bg-card border-r gap-0"
         >
@@ -64,7 +76,9 @@ export function Studio({
             <div className="kicker">{profile.niche} studio</div>
             <h1 className="text-4xl mt-4 mb-8">Hi, {profile.name}</h1>
             <TabsContent value="shoot">
-              <h2 className="text-2xl">Your shot list</h2>
+              <h2 className="text-2xl" id="studio-shot-list" tabIndex={-1}>
+                Your shot list
+              </h2>
               <label className="flex justify-between items-center py-5 border-b text-sm font-ui">
                 No talking today
                 <Switch checked={silent} onCheckedChange={setSilent} />
@@ -101,8 +115,13 @@ export function Studio({
             </TabsContent>
           </div>
         </Tabs>
-        <section className="flex justify-center items-center p-6 bg-border/50">
-          <Preview />
+        <section className="order-first flex justify-center items-start p-6 bg-border/50 lg:order-none">
+          <Preview
+            onFindIdea={() => {
+              setTab("shoot");
+              setRequestedIdea((count) => count + 1);
+            }}
+          />
         </section>
       </div>
     </main>

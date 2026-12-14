@@ -1,6 +1,6 @@
 # Twinkle design system
 
-Twinkle combines a quiet off-white editorial layout with a vivid orange four-point star. The second small glint keeps the silhouette recognisable at favicon size. Pair the mark with a tight Manrope wordmark. Use the shared Brand component everywhere.
+Twinkle pairs an off-white editorial layout with a signal-orange frame, clipped corners and a four-point glint. Pair the mark with a tight Manrope wordmark. Use the shared Brand component for the lockup and BrandMark where only the icon is needed.
 
 [Desktop reference](docs/home.png) · [Mobile reference](docs/mobile.png) · [Studio reference](docs/studio.png)
 

@@ -1,54 +1,21 @@
-# Twinkle product brief
+# Twinkle product plan
 
-## The job
+Twinkle helps first-time fitness creators turn an idea or a rough recording into a Reel or YouTube Short. The first format is an informative English talking-to-camera video. The product target is ten minutes from starting to downloading a finished video, even when the creator arrives without a topic. Measure that time with first-time creators before claiming it publicly.
 
-“I have ten minutes before work. Help me film something my audience will recognise as mine.”
+## What works today
 
-Twinkle is a personal creative director for solo creators. Start with people publishing short fitness tips, learning updates, travel diaries and lifestyle vlogs. Their time and comfort on camera vary from day to day. Keep the creator's real voice, face, experiences and original footage central.
+The homepage leads with a fitness example, an audible before-and-after edit, four filming situations from one creator’s week, a timed photo demo and a sample challenge day with a source. Use Case shows a spoken fitness tip and an edit from existing clips. Signup and the guest path lead to a profile-based shot planner. The studio can record up to 60 seconds in a supported browser, preview up to six local clips, and hold an edit brief during the session. Original files stay on the device. The homepage edit is hand-assembled from licensed footage.
 
-## First visit
+## Planned editor
 
-1. The home page shows what the person contributes and where Twinkle helps. The Use Case page explains the three stages. Pricing remains inspectable before registration.
-2. Start as a guest or create an account. Ask only for a name, subject, filming format and caption language. English is the default. Show Hinglish with a written example.
-3. Open the studio on a concrete shot list. A creator can switch to a silent sequence without changing their long-term preference. Aim for this moment in under a minute. Test with first-time users before claiming it.
-4. Select up to six local videos and review them in a vertical player. Files never leave the device in this release. An estimate selected earlier appears under Plan.
+Start with three actions. Help the creator find an idea, record a take or choose an existing video. Let them choose captions, background noise reduction, pause and fumble removal, music and visuals. Accept directions and attachments, and save edits separately from source media so a creator can restore a cut. Anchor visuals to source phrases and prompt the creator if a phrase matches more than once. Review a playable draft with quick actions to fix captions, restore a cut, swap music and export a vertical MP4. Keep the original available for comparison. Test orientation and audio sync on real iPhone and Android footage. Recover from render failures without losing the take or edit brief. Get explicit agreement before transferring media for processing.
 
-![Creator studio](docs/studio.png)
+Use cleared audio and duck music under speech. For silent footage, test beat-aligned cuts. Offer a music-free export when the creator wants to add a platform track after downloading. Default to creator-provided media, licensed stock or simple graphics for cutaways.
 
-### Acceptance story
+## Pricing
 
-Ankan chooses Fitness, Silent vlog and Hinglish. Today he gets three timed directions for a ten-second rest-day post. Tomorrow he turns off silent mode and receives a spoken sequence. No repeated briefing. If he edits his saved preferences, future sessions should open with the new default.
+Normal costs ₹400 per month and includes recording or upload, English captions, noise reduction, pause and fumble removal and vertical MP4 export. Creator costs ₹800 per month and adds higher usage, the 30-day coach, sourced recommendations, multiple timed visuals, motion titles and soundtrack control. Checkout and plan entitlements are still in development. The prior quote endpoint and previously saved estimates remain available for compatibility.
 
-## Competitive position
+## Coach and 30-day challenge
 
-[Submagic](https://care.submagic.co/en/article/how-to-use-ai-auto-edit-in-submagic-gaxw7t/) is a reference for fast first cuts. [Dandori](https://apps.apple.com/in/app/reels-video-ideas-dandori/id6803550186) already guides shooting. [SMMCopilot](https://smmcopilot.ai/features/mcp/) integrates with agents. A chat interface or shot list alone offers little protection against replication.
-
-Our first bet is the handoff between choosing what to film, capturing it and revising a finished short. The current profile and optional silent mode make the first part testable. Measure whether creators can complete the same task more quickly than their existing tool or agent. A creator who repeatedly corrects the same style should be able to save that correction.
-
-### What could compound
-
-- **Preferences under creator control.** Today we store four explicit fields. Later, let creators save or forget preferred pacing, words to keep, caption treatment and recurring formats. Never infer medical conditions from a low-energy session.
-- **Source-linked edits.** Later, attach a watch photo to the original words “two kilometres”. A trim or subtitle translation must preserve that cue. Missing or repeated matches require a visible choice.
-- **Feedback from actual outcomes.** With consent, learn which directions lead to recorded shots, what gets discarded, what gets published and what the creator does again. Keep personal media out of analytics. Do not pool private footage for training.
-- **Evidence for recommendations.** Distinguish dated platform trends, historical examples and original experiments. Show the platform, region, time and source. Never predict guaranteed views. Offer cleared music or let users add platform tracks in the destination app.
-
-## Packaging
-
-One free video at launch. Three paid prepaid packs, each with exactly the same independent switches. Single covers one video. Weekly covers four with 15% off. Daily covers thirty with 35% off. Pack names describe posting cadence. No recurring charge. The catalog in src/features/pricing/catalog.ts owns all amounts and rounding.
-
-A creator can buy captions alone, or choose research without editing. A single use of Smart cuts and Captions totals ₹98. The four-use pack rounds the discounted subtotal to ₹333. Prices are hypotheses. The current server returns quotes only. Future checkout must recalculate from IDs, verify payment server-side and grant each entitlement only once.
-
-## First 100 paying customers
-
-Start with ten English and Hinglish creators who already publish weekly. Observe how long it takes to produce a post from unused clips. Ask for permission to show a 20-second before-and-after demonstration. Show the real time saved, including revisions. Give each partner a tagged link to the same editable example.
-
-A test scenario is 20 partners × two demonstrations × 125 unique visits × 20% own-footage previews × 10% paid conversion. That requires 5,000 qualified visits for 100 first buyers. These are assumptions. Exclude guests using samples, refunds and partner accounts. Check seven-day repeat projects and thirty-day repeat purchases before scaling spend.
-
-## Delivery order
-
-1. **Current** — public pages, guest and Firebase profile paths, personalised shot prompts, local preview and estimates.
-2. **Next** — prove synced MP4 export from mixed orientations. Then ship one high-quality edit with editable captions, creator photos and undo. Test actual iPhone footage.
-3. **Then** — camera guidance, research with verifiable sources and payment for independently valuable features. Measure usable exports per creator.
-4. **Later** — opt-in personal style memory, consented performance review and reusable series.
-
-Avoid synthetic avatars, voice cloning, social graphs, marketplaces, automatic publishing and invented testimonials. The product must work for one creator.
+Recommend a single publishable idea with a hook, a short script or shot list, the reason it fits and a route into recording or upload. Adapt the plan if the creator cannot speak, is in a loud space or has existing clips. Show the supporting source and date where available. Let creators mark a video published, adjust the next action after a missed day and choose what results to share. Use that feedback to recommend one improvement for the next post. Add account-connected metrics once access is available. Defer the daily vlog collection flow until multi-clip editing reliably preserves the moments the creator wants to keep.

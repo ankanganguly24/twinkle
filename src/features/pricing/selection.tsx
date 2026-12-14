@@ -12,7 +12,7 @@ export function Selection() {
   if (!raw)
     return (
       <Link className="underline" href="/pricing">
-        Build a plan
+        See planned pricing
       </Link>
     );
   let data;
@@ -27,7 +27,7 @@ export function Selection() {
         <strong>
           {data.plan} · ₹{quote(data).amount}
         </strong>{" "}
-        · Estimate only
+        · Previous estimate
       </p>
       <p>
         {features
@@ -36,7 +36,7 @@ export function Selection() {
           .join(", ")}
       </p>
       <Link className="underline" href="/pricing">
-        Change selection
+        See planned pricing
       </Link>
     </div>
   );

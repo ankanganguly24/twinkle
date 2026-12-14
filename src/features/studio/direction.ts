@@ -14,6 +14,19 @@ const prompts = {
   Learning: ["your notebook", "a study break", "one idea that finally clicked"],
 };
 export function direction(profile: Profile, silent: boolean) {
+  if (profile.niche === "Fitness" && !silent) {
+    return [
+      [
+        "0–5s",
+        "Tell the camera one thing you wish you knew before your first bodyweight squat.",
+      ],
+      [
+        "5–15s",
+        "Show one rep from the side and explain the cue in one sentence.",
+      ],
+      ["15–20s", "Come back to camera and repeat the takeaway."],
+    ];
+  }
   const [object, theme, detail] = prompts[profile.niche];
   return silent
     ? [

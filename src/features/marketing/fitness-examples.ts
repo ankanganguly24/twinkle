@@ -1,0 +1,58 @@
+export const fitnessWeek = [
+  {
+    prompt: "I have a tip",
+    day: "Monday",
+    title: "One squat cue I wish I knew sooner",
+    hook: "If your first squat feels awkward, try this cue.",
+    shots: [
+      "Open to camera with the cue in one sentence.",
+      "Show one rep from the side, with your feet in frame.",
+      "Repeat the cue so viewers know what to try.",
+    ],
+    photo: "/squat-demo.webp",
+    sample: "Edited demo: One cue, one rep",
+    format: "Spoken fitness tip",
+  },
+  {
+    prompt: "I have no idea",
+    day: "Tuesday",
+    title: "What I pack for a short gym session",
+    hook: "Here are the only three things I packed today.",
+    shots: [
+      "Start with your bag on the floor.",
+      "Show each item as you give one reason it earned its place.",
+      "Close the bag and cut on the zip.",
+    ],
+    photo: "/gear.webp",
+    sample: "Sample caption: Three things, one quick session",
+    format: "Spoken packing tip",
+  },
+  {
+    prompt: "It’s too loud to record",
+    day: "Thursday",
+    title: "My warm-up in three quiet shots",
+    hook: "On-screen text: My first two minutes at the gym.",
+    shots: [
+      "Set your phone on a stable surface for a wide shot.",
+      "Film a close-up of your shoes as you start moving.",
+      "Finish with one wide warm-up rep and an on-screen cue.",
+    ],
+    photo: "/laces.webp",
+    sample: "Sample title card: My first two minutes",
+    format: "Silent shot sequence",
+  },
+  {
+    prompt: "I already have clips",
+    day: "Saturday",
+    title: "One rep I learned from this week",
+    hook: "On-screen text: What I spotted when I watched this back.",
+    shots: [
+      "Pick the clearest clip you already recorded.",
+      "Choose a second angle or replay the same moment closer.",
+      "Add one sentence about what you’ll try next time.",
+    ],
+    photo: "/fitness.jpg",
+    sample: "Sample caption: The rep I learned from",
+    format: "Recap from existing clips",
+  },
+] as const;

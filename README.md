@@ -1,6 +1,6 @@
 # Twinkle
 
-A web studio for people who film their own Reels and Shorts. Start with a four-question creator profile, choose a spoken or silent shot list, and preview up to six local clips.
+A web studio for first-time fitness creators. Plan a spoken or silent fitness short, record a local take or preview up to six clips, and draft instructions for a future edit.
 
 [Product decisions](product.md) · [Design system](design.md) · [Contributor rules](AGENTS.md)
 
@@ -17,21 +17,23 @@ npm run dev
 
 Open [Twinkle](http://127.0.0.1:3000). No separate font installation is required. Next serves the bundled, licensed Manrope and Inter Latin variable fonts locally. No font network request is needed at build time.
 
-For a quick tour, open Pricing, turn off Smart cuts, choose Single and continue as a guest. Pick Fitness and Silent vlog. Switch “No talking today” off in the studio to see the directions change. Open Plan to see the estimate. Use Add footage to preview clips. Leaving the page releases those files.
+For a production build, set `TWINKLE_SITE_URL` to the public origin (for example, `https://example.com`) so social previews use the right image URL. On Vercel, the production project URL is used when this value is empty.
+
+For a quick tour, choose **Try a shot plan**, continue as a guest and pick Fitness. In the studio, choose **Help me find an idea**, **Record**, or **Upload**. In a supported browser, Record requests camera and microphone access only after you enable it. Recordings and uploads are held in the page and released when you leave the studio.
 
 ## Current scope
 
 | Entry point | Behaviour |
 | --- | --- |
-| `/`, `/use-case` | Responsive marketing pages, mobile menu and expandable guide |
-| `/pricing` | Six independent feature switches and three usage packs. Selection stays in this tab |
-| `POST /api/quote` | Server validation and INR estimate from the shared catalog |
-| `/tools` | Placeholder for future free utilities |
-| `/login`, `/signup` | Firebase email and password, recovery and a separate guest path |
-| `/onboarding` | Four questions, also used to edit the profile |
-| `/dashboard` | Personalised rule-based shot list, profile, pricing estimate and local playback |
+| \`/\`, \`/use-case\` | Fitness examples, audible before-and-after demo, sample timed visual and challenge brief |
+| \`/pricing\` | Normal (₹400/month) and Creator (₹800/month), without checkout |
+| \`POST /api/quote\` | Legacy estimate endpoint, retained for existing clients |
+| \`/tools\` | Placeholder for future free utilities |
+| \`/login\`, \`/signup\` | Firebase email and password, recovery and a separate guest path |
+| \`/onboarding\` | Four questions, also used to edit the profile |
+| \`/dashboard\` | Shot plans, local recording and clip preview, and a local-only edit brief |
 
-This release stops at the studio foundation. AI research, recording, automated editing, cloud video storage, rendered exports, paid entitlements and checkout remain planned. The first video offer describes launch pricing. Nobody is charged.
+Automatic editing, AI research, challenge progress, finished video exports, checkout and paid entitlements remain planned. The sample MP4 on the homepage is a manually assembled demo.
 
 ## Connect Firebase
 
@@ -41,7 +43,7 @@ This release stops at the studio foundation. AI research, recording, automated e
 4. With a signed-in Firebase CLI, run `firebase deploy --only firestore:rules --project YOUR_DEDICATED_PROJECT_ID`. Restart the development server or rebuild after changing public config.
 5. Verify account creation, refresh persistence, sign-out, password recovery and a second account denied access to the first profile. The web config is public. Access is enforced by Firebase Auth and Firestore rules.
 
-The guest path never creates a Firebase identity. The guest profile and pricing estimate use session storage. Signed-in profiles use `profiles/{uid}`. Native Firestore access plus Zod validation keeps the data model small. There is no ORM or privileged server SDK. Future private API routes must verify ID tokens before reading user data.
+The guest path never creates a Firebase identity. Guest profiles and previously saved estimates use session storage. Signed-in profiles use `profiles/{uid}`. Native Firestore access plus Zod validation keeps the data model small. There is no ORM or privileged server SDK. Future private API routes must verify ID tokens before reading user data.
 
 ## Verify changes
 
@@ -65,6 +67,10 @@ The browser suite starts the production build on 127.0.0.1 port 3123. Set CHROME
 ## Artwork and dependencies
 
 The alpine landscape and phone cutout are original generated campaign artwork. The supporting [hike](https://images.unsplash.com/photo-1551632811-561732d1e306), [fitness](https://images.unsplash.com/photo-1538805060514-97d9cc17730c) and [city](https://images.unsplash.com/photo-1519501025264-65ba15a82390) images are from Unsplash. See the [Unsplash license](https://unsplash.com/license). The [shadcn/ui](https://github.com/shadcn-ui/ui) primitives are adapted from its New York registry under the [MIT license](docs/shadcn-license.txt).
+
+The fitness demo adapts [Squats Wikipedia by CRiles23](https://commons.wikimedia.org/wiki/File:Squats_Wikipedia.webm). The two MP4s and their poster are distributed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The original demo excerpt is cropped and transcoded. The edited version also removes the opening setup and adds timed text, a still from the source, and a Twinkle demonstration score. The [bandaged-knee photo by cottonbro studio](https://www.pexels.com/photo/hands-applying-adhesive-plaster-on-the-knee-6188612/) is resized and transcoded under the [Pexels license](https://www.pexels.com/license/).
+
+The fitness shot plan uses Pexels stills from [SHVETS production](https://www.pexels.com/photo/low-angle-shot-of-a-person-tying-her-shoelaces-8007594/), [Andrea Piacquadio](https://www.pexels.com/photo/serious-young-male-athlete-resting-on-mat-during-training-in-modern-gym-3931104/), and [Ivan S](https://www.pexels.com/photo/man-sitting-on-the-floor-and-tying-his-shoes-4164651/).
 
 ## Local Firebase integration tests
 

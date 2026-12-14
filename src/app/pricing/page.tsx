@@ -1,10 +1,12 @@
 import { Frame } from "@/features/marketing/frame";
-import { Builder } from "@/features/pricing/builder";
+import { Plans } from "@/features/pricing/plans";
+
 export const metadata = { title: "Pricing" };
+
 export default function Pricing() {
   return (
     <Frame>
-      <Builder />
+      <Plans standalone />
     </Frame>
   );
 }
