@@ -89,14 +89,17 @@ export function HowItWorks() {
       if (!frame) frame = requestAnimationFrame(updateStage);
     }
 
-    const resize = new ResizeObserver(scheduleUpdate);
-    resize.observe(list);
+    const resize =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(scheduleUpdate);
+    resize?.observe(list);
     window.addEventListener("scroll", scheduleUpdate, { passive: true });
     window.addEventListener("resize", scheduleUpdate);
     scheduleUpdate();
     return () => {
       cancelAnimationFrame(frame);
-      resize.disconnect();
+      resize?.disconnect();
       window.removeEventListener("scroll", scheduleUpdate);
       window.removeEventListener("resize", scheduleUpdate);
     };
