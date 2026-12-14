@@ -8,7 +8,7 @@ test("pricing to guest studio", async ({ page }) => {
   await expect(page.getByText("₹29", { exact: true })).toHaveCount(2);
   await page.getByText("Choose Single").click();
   await page.getByText("Continue as guest").click();
-  await page.getByRole("textbox").fill("Ankan");
+  await page.getByPlaceholder("First name or creator name").fill("Ankan");
   for (const choice of ["Fitness", "Silent vlog", "Hinglish"]) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("button", { name: new RegExp(choice) }).click();

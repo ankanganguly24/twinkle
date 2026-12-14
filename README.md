@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open [Twinkle](http://127.0.0.1:3000). No separate font installation is required. Next downloads Manrope and Inter at build time and serves them from the app.
+Open [Twinkle](http://127.0.0.1:3000). No separate font installation is required. Next serves the bundled, licensed Manrope and Inter Latin variable fonts locally. No font network request is needed at build time.
 
 For a quick tour, open Pricing, turn off Smart cuts, choose Single and continue as a guest. Pick Fitness and Silent vlog. Switch “No talking today” off in the studio to see the directions change. Open Plan to see the estimate. Use Add footage to preview clips. Leaving the page releases those files.
 
@@ -65,3 +65,19 @@ The browser suite starts the production build on 127.0.0.1 port 3123. Set CHROME
 ## Artwork and dependencies
 
 The alpine landscape and phone cutout are original generated campaign artwork. The supporting [hike](https://images.unsplash.com/photo-1551632811-561732d1e306), [fitness](https://images.unsplash.com/photo-1538805060514-97d9cc17730c) and [city](https://images.unsplash.com/photo-1519501025264-65ba15a82390) images are from Unsplash. See the [Unsplash license](https://unsplash.com/license). The [shadcn/ui](https://github.com/shadcn-ui/ui) primitives are adapted from its New York registry under the [MIT license](docs/shadcn-license.txt).
+
+## Local Firebase integration tests
+
+To exercise registration and Firestore rules without a cloud account, use JDK 21 or later, Firebase CLI 15 and Chromium. Install the test browser first. In a POSIX shell run
+
+```sh
+export NEXT_PUBLIC_USE_FIREBASE_EMULATORS=1
+npm run build
+npx firebase-tools@15.39.0 emulators:exec --only auth,firestore --project demo-twinkle "npm run e2e"
+unset NEXT_PUBLIC_USE_FIREBASE_EMULATORS
+npm run build
+```
+
+In PowerShell use `$env:NEXT_PUBLIC_USE_FIREBASE_EMULATORS="1"` and `Remove-Item Env:NEXT_PUBLIC_USE_FIREBASE_EMULATORS` for the two environment commands. Keep the variable set for both the build and the test command. The suite uses generated example.test identities and checks sign-up, reloading a saved profile, sign-out, sign-in, a password reset request, invalid profile fields and cross-account read/write denial.
+
+For interactive development, run `npx firebase-tools@15.39.0 emulators:start --only auth,firestore --project demo-twinkle` alongside the app with the flag set. This configuration uses fixed local endpoints and the demo project. Never deploy an emulator build.
