@@ -27,7 +27,7 @@ test("planned pricing to studio with local recording", async ({
   await expect(
     page.getByRole("heading", { name: "Creator", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Try a shot plan" }).click();
+  await page.getByRole("link", { name: "Try a shot plan" }).first().click();
   await expect(page.getByText("Continue as guest")).toHaveCount(0);
   await createTestAccount(page);
   await page.getByPlaceholder("First name or creator name").fill("Ankan");

@@ -2,6 +2,62 @@
 
 Paths are relative to the Twinkle origin. Request and response bodies are JSON where specified. See the [Firebase setup](README.md#connect-firebase) for environment variables and provider configuration.
 
+## Saved project API
+
+All routes require a Firebase bearer token or API session cookie. Ownership comes from the verified identity. Mutations check the request origin. Responses use Cache-Control: no-store.
+
+A brief contains title, script, shots (string array), why and captionLanguage (English or Hinglish). Optional fields are audience, experience, directions and reference. A reference contains id, title, source, HTTPS url, date, dateLabel and takeaway. JSON bodies are limited to 64 KiB.
+
+Errors return an error string. Statuses include 400 for invalid input, 401 for invalid sessions, 403 for disallowed origins, 404 for inaccessible resources, 409 for conflicting keys or full folders, 412 for stale versions, 413 for oversized bodies, 415 for non-JSON bodies, 428 for missing If-Match and 502 for service failures. Each folder holds up to 100 projects.
+
+### GET · Saved projects
+
+#### `GET /api/projects`
+
+List project summaries. Query fields are limit (1–50, default 20), cursor, folderId, status (draft or archived), sort (recent or title), and search (title prefix, requires sort=title). Returns 200 with projects and nextCursor. Reuse the same filters with the cursor.
+
+#### `GET /api/projects/{projectId}`
+
+Read the project and brief. Returns 200 with the project and ETag.
+
+#### `GET /api/project-folders`
+
+List folders ordered by display order. Returns 200 with folders.
+
+### POST · Saved projects
+
+#### `POST /api/projects`
+
+Create a draft with title, optional brief and optional folderId. Supply a 16–128 character alphanumeric, underscore or hyphen Idempotency-Key. Returns 201 with the project and ETag. Matching retries return the existing project.
+
+#### `POST /api/projects/{projectId}/duplicate`
+
+Copy the current brief into a new draft. Supply an Idempotency-Key and no body. Returns 201 with the new project and ETag.
+
+#### `POST /api/project-folders`
+
+Create a folder with name and an Idempotency-Key. Returns 201 with the folder and project count.
+
+### PATCH · Saved projects
+
+#### `PATCH /api/projects/{projectId}`
+
+Update one or more of title, brief, status or folderId. Null clears the brief or folder. Supply If-Match with the current ETag, such as "1". Returns 200 with the updated project and ETag.
+
+#### `PATCH /api/project-folders/{folderId}`
+
+Update name or integer order (0–10000). Returns 200 with the updated folder.
+
+### DELETE · Saved projects
+
+#### `DELETE /api/projects/{projectId}`
+
+Delete the project and adjust its folder count. Returns 204, including for an already deleted project.
+
+#### `DELETE /api/project-folders/{folderId}`
+
+Delete the folder and unfile its projects. Returns 204, including for an already deleted folder.
+
 ## GET
 
 ### `GET /api/auth/me`

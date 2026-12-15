@@ -21,7 +21,7 @@ function errorResponse(error: unknown) {
   return json({ error: "The account service is unavailable." }, 502);
 }
 
-function sameOrigin(request: NextRequest) {
+export function sameOrigin(request: NextRequest) {
   const origin = request.headers.get("origin");
   // Next.js can use the internal listen address for nextUrl.
   const host = request.headers.get("host") ?? request.nextUrl.host;
@@ -79,7 +79,7 @@ export async function handleSignIn(request: NextRequest) {
   }
 }
 
-function getSessionToken(request: NextRequest) {
+export function getSessionToken(request: NextRequest) {
   const authorization = request.headers.get("authorization");
   const token =
     authorization === null
