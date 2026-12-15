@@ -1,1 +1,4 @@
-export { handleMe as GET } from "@/features/account/auth-routes";
+export {
+  handleMe as GET,
+  handleUpdateMe as PATCH,
+} from "@/features/account/auth-routes";

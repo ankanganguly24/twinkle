@@ -5,9 +5,21 @@ import {
   doc,
   getDoc,
   getFirestore,
+  runTransaction,
+  setLogLevel,
+  type Firestore,
 } from "firebase/firestore/lite";
 import { z } from "zod";
-import { profileSchema, type accountSchema } from "./profile";
+import {
+  profileSchema,
+  type accountSchema,
+  type ProfilePatch,
+} from "./profile";
+
+type Account = z.infer<typeof accountSchema>;
+
+// Firestore's RPC warnings can include profile fields from retrying writes.
+setLogLevel("silent");
 
 const emulate = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === "1";
 const identityUrl = emulate
@@ -111,9 +123,10 @@ export async function signInWithPassword(
   return tokenSchema.parse(body);
 }
 
-export async function getOwnAccount(
+async function accessOwnAccount(
   idToken: string,
-): Promise<z.infer<typeof accountSchema>> {
+  accessProfile: (db: Firestore, uid: string) => Promise<Account["profile"]>,
+): Promise<Account> {
   if (!apiKey || !projectId)
     throw new AccountApiError(503, "Firebase is not configured.");
   const {
@@ -137,11 +150,7 @@ export async function getOwnAccount(
       connectFirestoreEmulator(db, "127.0.0.1", 8080);
       emulatedFirestoreApps.add(app);
     }
-    const snapshot = await getDoc(doc(db, "profiles", user.uid));
-    return {
-      user,
-      profile: snapshot.exists() ? profileSchema.parse(snapshot.data()) : null,
-    };
+    return { user, profile: await accessProfile(db, user.uid) };
   } catch (error) {
     if (
       error instanceof FirebaseError &&
@@ -153,4 +162,32 @@ export async function getOwnAccount(
   } finally {
     await deleteApp(app);
   }
+}
+
+export function getOwnAccount(idToken: string): Promise<Account> {
+  return accessOwnAccount(idToken, async (db, uid) => {
+    const snapshot = await getDoc(doc(db, "profiles", uid));
+    return snapshot.exists() ? profileSchema.parse(snapshot.data()) : null;
+  });
+}
+
+export function updateOwnProfile(
+  idToken: string,
+  patch: ProfilePatch,
+): Promise<Account> {
+  return accessOwnAccount(idToken, (db, uid) => {
+    const ref = doc(db, "profiles", uid);
+    return runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists()) {
+        throw new AccountApiError(
+          404,
+          "Complete onboarding to create a profile.",
+        );
+      }
+      const profile = profileSchema.parse({ ...snapshot.data(), ...patch });
+      transaction.update(ref, patch);
+      return profile;
+    });
+  });
 }

@@ -6,6 +6,17 @@ test("auth endpoints reject invalid requests and allow repeated sign-out", async
   const profile = await request.get("/api/auth/me");
   expect(profile.status()).toBe(401);
   expect(profile.headers()["cache-control"]).toBe("no-store");
+  expect(
+    (await request.patch("/api/auth/me", { data: { name: "Mira" } })).status(),
+  ).toBe(401);
+  expect(
+    (
+      await request.patch("/api/auth/me", {
+        headers: { Origin: "https://other.example.test" },
+        data: { name: "Mira" },
+      })
+    ).status(),
+  ).toBe(403);
 
   const credentials = {
     email: "creator@example.test",

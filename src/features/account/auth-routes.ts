@@ -4,7 +4,9 @@ import {
   credentialsSchema,
   getOwnAccount,
   signInWithPassword,
+  updateOwnProfile,
 } from "./firebase-api";
+import { profilePatchSchema } from "./profile";
 
 const sessionCookie = "twinkle_session";
 const headers = { "Cache-Control": "no-store" };
@@ -45,24 +47,26 @@ function setSession(
   return response;
 }
 
-export async function handleSignIn(request: NextRequest) {
-  if (!sameOrigin(request)) return json({ error: "Origin not allowed." }, 403);
+async function readAccountJson(request: NextRequest): Promise<unknown> {
   const mediaType = request.headers
     .get("content-type")
     ?.split(";", 1)[0]
     .trim()
     .toLowerCase();
   if (mediaType !== "application/json")
-    return json({ error: "Use application/json." }, 415);
+    throw new AccountApiError(415, "Use application/json.");
   if (Number(request.headers.get("content-length")) > 8192) {
-    return json({ error: "Request is too large." }, 413);
+    throw new AccountApiError(413, "Request is too large.");
   }
-  const body = credentialsSchema.safeParse(
-    await request.json().catch(() => null),
-  );
-  if (!body.success)
-    return json({ error: "Enter a valid email and password." }, 400);
+  return request.json().catch(() => null);
+}
+
+export async function handleSignIn(request: NextRequest) {
+  if (!sameOrigin(request)) return json({ error: "Origin not allowed." }, 403);
   try {
+    const body = credentialsSchema.safeParse(await readAccountJson(request));
+    if (!body.success)
+      return json({ error: "Enter a valid email and password." }, 400);
     const { idToken, expiresIn } = await signInWithPassword(body.data);
     return setSession(
       request,
@@ -75,16 +79,33 @@ export async function handleSignIn(request: NextRequest) {
   }
 }
 
-export async function handleMe(request: NextRequest) {
+function getSessionToken(request: NextRequest) {
   const authorization = request.headers.get("authorization");
   const token =
     authorization === null
       ? request.cookies.get(sessionCookie)?.value
       : /^Bearer ([A-Za-z0-9._-]+)$/i.exec(authorization)?.[1];
   if (!token || token.length > 8192)
-    return json({ error: "Sign in to continue." }, 401);
+    throw new AccountApiError(401, "Sign in to continue.");
+  return token;
+}
+
+export async function handleMe(request: NextRequest) {
   try {
-    return json(await getOwnAccount(token));
+    return json(await getOwnAccount(getSessionToken(request)));
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function handleUpdateMe(request: NextRequest) {
+  if (!sameOrigin(request)) return json({ error: "Origin not allowed." }, 403);
+  try {
+    const idToken = getSessionToken(request);
+    const patch = profilePatchSchema.safeParse(await readAccountJson(request));
+    if (!patch.success)
+      return json({ error: "Provide at least one valid profile field." }, 400);
+    return json(await updateOwnProfile(idToken, patch.data));
   } catch (error) {
     return errorResponse(error);
   }

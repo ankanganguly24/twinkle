@@ -22,6 +22,22 @@ test("signup, saved profile, login and recovery", async ({ page, request }) => {
   await expect(page.getByRole("heading", { name: "Hey, Mira." })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Hey, Mira." })).toBeVisible();
+  await page.getByRole("link", { name: "Open profile" }).click();
+  await page
+    .getByLabel("Who are you making videos for?")
+    .fill("First-time travellers");
+  const saving = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/auth/me") &&
+      response.request().method() === "PATCH",
+  );
+  await page.getByRole("button", { name: "Save changes" }).click();
+  expect((await saving).status()).toBe(200);
+  await expect(page.getByRole("status")).toContainText("Profile updated");
+  await page.reload();
+  await expect(page.getByLabel("Who are you making videos for?")).toHaveValue(
+    "First-time travellers",
+  );
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL("/");
   await page.setViewportSize({ width: 375, height: 812 });
@@ -112,9 +128,34 @@ test("API sign-in, owner-only profiles and sign-out", async ({ request }) => {
     experience: { stringValue: "Starting strength training" },
     audience: { stringValue: "New gym members" },
   };
-  expect((await request.patch(url, { headers, data: { fields: withContext } })).status()).toBe(200);
-  expect((await request.patch(url, { headers, data: { fields: { ...withContext, audience: { stringValue: "x".repeat(241) } } } })).status()).toBe(403);
-  expect((await request.patch(url, { headers, data: { fields: { ...withContext, experience: { booleanValue: true } } } })).status()).toBe(403);
+  expect(
+    (
+      await request.patch(url, { headers, data: { fields: withContext } })
+    ).status(),
+  ).toBe(200);
+  expect(
+    (
+      await request.patch(url, {
+        headers,
+        data: {
+          fields: {
+            ...withContext,
+            audience: { stringValue: "x".repeat(241) },
+          },
+        },
+      })
+    ).status(),
+  ).toBe(403);
+  expect(
+    (
+      await request.patch(url, {
+        headers,
+        data: {
+          fields: { ...withContext, experience: { booleanValue: true } },
+        },
+      })
+    ).status(),
+  ).toBe(403);
   expect(
     (
       await request.patch(url, {
@@ -167,6 +208,51 @@ test("API sign-in, owner-only profiles and sign-out", async ({ request }) => {
   expect(await otherMe.json()).toEqual({
     user: { uid: stranger.localId, email: stranger.email },
     profile: null,
+  });
+  expect(
+    (
+      await request.patch("/api/auth/me", {
+        headers: { Authorization: "Bearer " + stranger.idToken },
+        data: { audience: "Other readers" },
+      })
+    ).status(),
+  ).toBe(404);
+  for (const data of [
+    {},
+    { uid: stranger.localId, name: "Other" },
+    { language: "Unknown" },
+  ]) {
+    expect((await request.patch("/api/auth/me", { data })).status()).toBe(400);
+  }
+  const updated = await request.patch(`/api/auth/me?uid=${stranger.localId}`, {
+    data: { audience: "  Beginner lifters  " },
+  });
+  expect(updated.status()).toBe(200);
+  expect(updated.headers()["cache-control"]).toBe("no-store");
+  expect(await updated.json()).toEqual({
+    user: { uid: owner.localId, email: owner.email },
+    profile: {
+      name: "Sam",
+      niche: "Fitness",
+      format: "Silent vlog",
+      language: "English",
+      experience: "Starting strength training",
+      audience: "Beginner lifters",
+    },
+  });
+  const concurrent = await Promise.all([
+    request.patch("/api/auth/me", { headers, data: { name: "Sam Updated" } }),
+    request.patch("/api/auth/me", { data: { audience: "" } }),
+  ]);
+  for (const response of concurrent) expect(response.status()).toBe(200);
+  const persisted = await request.get("/api/auth/me");
+  expect(await persisted.json()).toMatchObject({
+    user: { uid: owner.localId },
+    profile: {
+      name: "Sam Updated",
+      audience: "",
+      experience: "Starting strength training",
+    },
   });
   expect(
     (

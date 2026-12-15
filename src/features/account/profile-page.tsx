@@ -16,7 +16,7 @@ export function ProfilePage({
   onSave,
 }: {
   profile: Profile;
-  onSave: (profile: Profile) => Promise<void>;
+  onSave: (profile: Profile) => Promise<Profile>;
 }) {
   const [form, setForm] = useState(profile);
   const [saved, setSaved] = useState(false);
@@ -34,8 +34,7 @@ export function ProfilePage({
     setSaving(true);
     setError("");
     try {
-      await onSave(parsed.data);
-      setForm(parsed.data);
+      setForm(await onSave(parsed.data));
       setSaved(true);
     } catch {
       setError("Your changes could not be saved. Please try again.");

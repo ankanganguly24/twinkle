@@ -117,11 +117,40 @@ export function SessionPage({
     else sessionStorage.setItem("twinkle.profile", JSON.stringify(profile));
     router.replace("/dashboard");
   }
-  async function updateProfile(profile: Profile) {
-    if (!session) throw Error("No active session");
-    if (session.uid) await saveProfile(session.uid, profile);
-    else sessionStorage.setItem("twinkle.profile", JSON.stringify(profile));
+  async function updateProfile(profile: Profile): Promise<Profile> {
+    if (!session?.profile) throw Error("No active profile");
+    if (session.uid) {
+      const user = auth().currentUser;
+      if (user?.uid !== session.uid) throw new Error("No active account");
+      const current = session.profile;
+      const changedFields = profileSchema
+        .keyof()
+        .options.filter(
+          (field) =>
+            profile[field] !== undefined && profile[field] !== current[field],
+        );
+      if (!changedFields.length) return current;
+      const response = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${await user.getIdToken()}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(
+          Object.fromEntries(
+            changedFields.map((field) => [field, profile[field]]),
+          ),
+        ),
+      });
+      if (!response.ok) throw new Error("Unable to update the account profile");
+      const account = accountSchema.parse(await response.json());
+      if (!account.profile) throw new Error("Updated profile is missing");
+      setSession({ uid: account.user.uid, profile: account.profile });
+      return account.profile;
+    }
+    sessionStorage.setItem("twinkle.profile", JSON.stringify(profile));
     setSession({ ...session, profile });
+    return profile;
   }
   return (
     <>

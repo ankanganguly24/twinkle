@@ -16,6 +16,11 @@ export const profileSchema = z.strictObject({
 });
 export type Profile = z.infer<typeof profileSchema>;
 
+export const profilePatchSchema = profileSchema
+  .partial()
+  .refine((profile) => Object.keys(profile).length > 0);
+export type ProfilePatch = z.infer<typeof profilePatchSchema>;
+
 export const accountSchema = z.object({
   user: z.object({ uid: z.string(), email: z.email() }),
   profile: profileSchema.nullable(),

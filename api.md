@@ -36,7 +36,13 @@ Returns a legacy estimate in INR. This public endpoint takes a JSON body such as
 
 ## PATCH
 
-No endpoints currently use `PATCH`. Use it for partial updates.
+### `PATCH /api/auth/me`
+
+Updates the signed-in user's existing creator profile. Send a same-origin request with `Content-Type: application/json` and the session cookie or a Firebase bearer token. The header takes precedence. The profile owner is determined by the authenticated Firebase UID.
+
+Send at least one of `name`, `niche`, `format`, `language`, `experience` or `audience`. A patch like `{ "audience": "New gym members" }` changes only the supplied field. Use an empty string to clear `experience` or `audience`. The API validates the same field limits and choices as onboarding.
+
+`200 OK` returns the same `{ user, profile }` shape as GET, with the updated profile. `400` means invalid fields or an empty patch, `401` means the session is missing or denied, `403` means a disallowed origin, and `404` means the user needs to finish onboarding. `413` means the declared body size exceeds the limit and `415` means a JSON content type is required. `429` indicates throttling, and `502` or `503` indicate a provider or configuration failure.
 
 ## PUT
 
