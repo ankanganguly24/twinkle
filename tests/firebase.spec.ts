@@ -5,6 +5,16 @@ test.skip(
   process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS !== "1",
   "Local Firebase suite only",
 );
+test("login errors appear in a dismissible toast", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(`${randomUUID()}@example.test`);
+  await page.locator("#password").fill("incorrect-password");
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  const toast = page.locator('[data-slot="toast"]');
+  await expect(toast).toContainText("Unable to continue. Check your details and connection, then try again.");
+  await page.getByRole("button", { name: "Dismiss notification" }).click();
+  await expect(toast).toHaveCount(0);
+});
 test("signup, saved profile, login and recovery", async ({ page, request }) => {
   const email = randomUUID() + "@example.test";
   const password = randomUUID();

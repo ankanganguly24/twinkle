@@ -13,9 +13,11 @@ import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/ui/toaster";
 import { auth, configured } from "./firebase";
 export function SignIn({ signup = false }: { signup?: boolean }) {
   const router = useRouter();
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [reset, setReset] = useState(false);
@@ -38,9 +40,10 @@ export function SignIn({ signup = false }: { signup?: boolean }) {
       sessionStorage.removeItem("twinkle.guest");
       router.replace(signup ? "/onboarding" : "/dashboard");
     } catch {
-      setStatus(
-        "Unable to continue. Check your details and connection, then try again.",
-      );
+      toast({
+        variant: "error",
+        message: "Unable to continue. Check your details and connection, then try again.",
+      });
     } finally {
       setBusy(false);
     }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { Toaster } from "@/components/ui/toaster";
 const manrope = localFont({
   src: "./fonts/manrope.woff2",
   weight: "200 800",
@@ -30,7 +31,7 @@ export const metadata: Metadata = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={manrope.variable + " " + inter.variable}>
-      <body>{children}</body>
+      <body><Toaster>{children}</Toaster></body>
     </html>
   );
 }
