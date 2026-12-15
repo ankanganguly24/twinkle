@@ -123,6 +123,13 @@ export async function signInWithPassword(
   return tokenSchema.parse(body);
 }
 
+export async function getIdentity(idToken: string) {
+  const {
+    users: [identity],
+  } = identitySchema.parse(await callIdentity("lookup", { idToken }));
+  return { uid: identity.localId, email: identity.email };
+}
+
 async function accessOwnAccount(
   idToken: string,
   accessProfile: (db: Firestore, uid: string) => Promise<Account["profile"]>,

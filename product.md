@@ -12,15 +12,21 @@ Start with three actions. Help the creator find an idea, record a take or choose
 
 Use cleared audio and duck music under speech. For silent footage, test beat-aligned cuts. Offer a music-free export when the creator wants to add a platform track after downloading. Default to creator-provided media, licensed stock or simple graphics for cutaways.
 
+Start Auto Edit with a gallery of original Twinkle templates and previews. The creator picks a treatment before processing and can adjust the first cut's captions, pacing, B-roll and music before export.
+
+Plan to store private uploaded footage and finished exports in UploadThing for seven days per file. Show the deadline before upload and again when the export is ready. Ask creators to download their originals and finished videos to their device before expiry. Twinkle keeps saved project text separately and retains no media backups.
+
 ## Pricing
 
 Normal costs ₹400 per month and includes recording or upload, English captions, noise reduction, pause and fumble removal and vertical MP4 export. Creator costs ₹800 per month and adds higher usage, the 30-day coach, sourced recommendations, multiple timed visuals, motion titles and soundtrack control. Checkout and plan entitlements are still in development. The prior quote endpoint and previously saved estimates remain available for compatibility.
 
 ## Coach and 30-day challenge
 
-Recommend a single publishable idea with a hook, a short script or shot list, the reason it fits and a route into recording or upload. Adapt the plan if the creator cannot speak, is in a loud space or has existing clips. Show the supporting source and date where available. Let creators mark a video published, adjust the next action after a missed day and choose what results to share. Use that feedback to recommend one improvement for the next post. Add account-connected metrics once access is available. Defer the daily vlog collection flow until multi-clip editing reliably preserves the moments the creator wants to keep.
+Recommend a single idea with a hook, a short script or shot list, the reason it fits and a route into recording or upload. Adapt the plan if the creator cannot speak, is in a loud space or has existing clips. Show the supporting source and date where available. Let creators track their own challenge progress and adjust the next action after a missed day. Defer the daily vlog collection flow until multi-clip editing reliably preserves the moments the creator wants to keep.
 
 The current dashboard uses a local collection of topics for each saved creator focus. It recognizes time, seating, noise, indoor filming and existing footage from the setup field. Adapt keeps the topic and changes the filming setup. More ideas opens the reference library. Why this idea shows a supporting link when one is available. The planner does not perform live research or generate new topics with an AI service.
+
+The planned **What can you film right now?** flow uses the creator's current setup to return one idea they can act on immediately. It starts with YouTube discovery and reviewed or creator-supplied Instagram references, with the local library as the fallback. The plan goes directly into recording, clip selection or the editor.
 
 The profile also accepts optional experience and audience notes of up to 240 characters each. Ideas searches a small, reviewed reference library. Each entry identifies its source, date and what to borrow. Dates marked Reviewed indicate the library review date. The editor keeps the selected reference, editable script, shot directions and caption language in the current dashboard session. The library does not provide live engagement counts.
 
