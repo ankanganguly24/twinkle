@@ -4,8 +4,11 @@ service cloud.firestore {
   match /profiles/{uid} {
     function owner() {return request.auth != null && request.auth.uid == uid;}
     function valid(p) {
-     return p.keys().hasOnly(['name','niche','format','language'])
+     return p.keys().hasOnly(['name','niche','format','language','experience','audience'])
+       && p.keys().hasAll(['name','niche','format','language'])
        && p.name is string && p.name.size() >= 1 && p.name.size() <= 48
+       && p.get('experience', '') is string && p.get('experience', '').size() <= 240
+       && p.get('audience', '') is string && p.get('audience', '').size() <= 240
        && p.niche in ['Fitness','Lifestyle','Travel','Learning']
        && p.format in ['Talking head','Silent vlog','A bit of both']
        && p.language in ['English','Hinglish'];

@@ -43,7 +43,7 @@ Automatic editing, AI research, challenge progress, finished video exports, chec
 4. With a signed-in Firebase CLI, run `firebase deploy --only firestore:rules --project YOUR_DEDICATED_PROJECT_ID`. Restart the development server or rebuild after changing public config.
 5. Verify account creation, refresh persistence, sign-out, password recovery and a second account denied access to the first profile. The web config is public. Access is enforced by Firebase Auth and Firestore rules.
 
-The guest path never creates a Firebase identity. Guest profiles and previously saved estimates use session storage. Signed-in profiles use `profiles/{uid}`. Native Firestore access plus Zod validation keeps the data model small. There is no ORM or privileged server SDK. Future private API routes must verify ID tokens before reading user data.
+The guest path never creates a Firebase identity. Guest profiles and previously saved estimates use session storage. Signed-in profiles use `profiles/{uid}`. The [API reference](api.md) covers every endpoint, including Firebase authentication and the owner-scoped profile read. The auth API uses the Firebase web app configuration and requires no service account.
 
 ## Verify changes
 
@@ -58,7 +58,7 @@ The browser suite starts the production build on 127.0.0.1 port 3123. Set CHROME
 
 ## Source map
 
-- **src/app** owns routing, metadata, the quote endpoint and global tokens.
+- **src/app** owns routing, metadata, API entry points and global tokens.
 - **src/features** contains account, marketing, pricing and studio behaviour.
 - **src/components/ui** contains the local shadcn/ui component sources. Shared branding lives one level up.
 - **src/lib** contains the semantic color bindings and class name utility.

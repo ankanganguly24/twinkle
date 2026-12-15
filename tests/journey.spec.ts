@@ -20,7 +20,7 @@ test("planned pricing to guest studio with local recording", async ({
     .getByText("Pricing")
     .click();
   await expect(
-    page.getByRole("heading", { name: "Free", exact: true }),
+    page.getByRole("heading", { name: "Normal", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Creator", exact: true }),
@@ -33,15 +33,11 @@ test("planned pricing to guest studio with local recording", async ({
     await page.getByRole("button", { name: new RegExp(choice) }).click();
   }
   await page.getByText("Open studio").click();
-  await expect(page.getByText("Hi, Ankan")).toBeVisible();
-  await expect(page.getByText(/10s/)).toBeVisible();
-  await page.screenshot({ path: "test-results/studio.png" });
-  await page.getByRole("tab", { name: "Plan" }).click();
-  await expect(page.getByText("See planned pricing")).toBeVisible();
-  await page.getByRole("button", { name: "Help me find an idea" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Your shot list" }),
-  ).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Hey, Ankan." })).toBeVisible();
+  await page.getByLabel("What can you film right now?").fill("Too loud to record");
+  await page.getByRole("button", { name: "Get my Reel plan" }).click();
+  await page.getByRole("button", { name: "Make this video" }).click();
+  await expect(page).toHaveURL("/dashboard/editor");
   await page
     .getByLabel("Upload", { exact: true })
     .setInputFiles("public/squat-demo.mp4");

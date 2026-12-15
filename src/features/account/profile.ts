@@ -11,5 +11,12 @@ export const profileSchema = z.strictObject({
   niche: z.enum(niches),
   format: z.enum(formats),
   language: z.enum(languages),
+  experience: z.string().trim().max(240).optional(),
+  audience: z.string().trim().max(240).optional(),
 });
 export type Profile = z.infer<typeof profileSchema>;
+
+export const accountSchema = z.object({
+  user: z.object({ uid: z.string(), email: z.email() }),
+  profile: profileSchema.nullable(),
+});

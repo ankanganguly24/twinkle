@@ -1,0 +1,47 @@
+# Twinkle API
+
+Paths are relative to the Twinkle origin. Request and response bodies are JSON where specified. See the [Firebase setup](README.md#connect-firebase) for environment variables and provider configuration.
+
+## GET
+
+### `GET /api/auth/me`
+
+Returns the signed-in user's identity and profile. Send the session cookie from sign-in or `Authorization: Bearer <Firebase ID token>`. When supplied, the Authorization header takes precedence. The route derives the profile UID from Firebase and applies the Firestore owner rule. The request has no body.
+
+`200 OK` returns `{ "user": { "uid": "...", "email": "creator@example.test" }, "profile": null }` before onboarding. A saved profile includes `name`, `niche`, `format` and `language`. It may also include `experience` and `audience`, each a string of up to 240 characters.
+
+`401` means the session is missing, invalid or denied. `429` means Firebase throttled the request. `502` and `503` indicate a provider or configuration failure.
+
+## POST
+
+### `POST /api/auth/sign-in`
+
+Signs in an existing Firebase account. Send a same-origin request with `Content-Type: application/json` and a body like `{ "email": "creator@example.test", "password": "example-password" }`. Users register through `/signup` and request a password reset through `/login`.
+
+`200 OK` returns `{ "ok": true }` and sets an HTTP-only cookie scoped to `/api` with `SameSite=Strict`. The cookie requires HTTPS outside loopback development and expires within one hour. Cookie-based API clients sign in again after expiration. The web UI uses the Firebase Web SDK to refresh its ID token.
+
+`400` means invalid input, `401` means invalid credentials, `403` means a disallowed origin, `413` means the declared body size exceeds the limit, `415` means the body is missing a JSON content type, and `429` means Firebase throttled the attempt. `502` and `503` indicate a provider or configuration failure.
+
+### `POST /api/auth/sign-out`
+
+Clears the API session cookie. Send a same-origin request with no body. `204 No Content` includes an expired cookie and is safe to repeat. `403` means the request came from a disallowed origin. The web UI also signs out of the Firebase Web SDK. Previously issued bearer tokens keep their usual Firebase lifetime.
+
+All auth responses use `Cache-Control: no-store`. Auth error responses use `{ "error": "…" }`.
+
+### `POST /api/quote`
+
+Returns a legacy estimate in INR. This public endpoint takes a JSON body such as `{ "plan": "Single", "items": ["ideas"] }`. Plans are `Single`, `Weekly` and `Daily`. Supply at least one distinct item ID from `ideas`, `guide`, `cut`, `captions`, `motion` and `sound`.
+
+`200 OK` returns `{ "amount": 49, "currency": "INR", "uses": 1 }` for the example. `400` returns an error message for an invalid selection. `413` means the declared body size exceeds the limit. `415` means the body is missing a JSON content type.
+
+## PATCH
+
+No endpoints currently use `PATCH`. Use it for partial updates.
+
+## PUT
+
+No endpoints currently use `PUT`. Use it to replace a resource.
+
+## DELETE
+
+No endpoints currently use `DELETE`.

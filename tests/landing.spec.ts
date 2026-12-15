@@ -135,10 +135,10 @@ test("the fitness demo, sample edit and planned packaging work", async ({
     .getByRole("button", { name: "Can I upload a video I already recorded?" })
     .click();
   await expect(page.getByText(/Choose up to six video clips/)).toBeVisible();
-  await page.getByRole("link", { name: "See planned pricing" }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByText("Pricing").click();
   await expect(page).toHaveURL("/pricing");
   await expect(
-    page.getByRole("heading", { name: "Free", exact: true }),
+    page.getByRole("heading", { name: "Normal", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Creator", exact: true }),

@@ -24,7 +24,7 @@ type Props = {
 };
 export function Onboarding({ initial, finish, logout }: Props) {
   const [index, setIndex] = useState(0);
-  const [draft, setDraft] = useState<Record<keyof Profile, string>>(
+  const [draft, setDraft] = useState<Record<"name" | "niche" | "format" | "language", string> & Pick<Profile, "experience" | "audience">>(
     initial ?? { name: "", niche: "", format: "", language: "English" },
   );
   const [busy, setBusy] = useState(false);

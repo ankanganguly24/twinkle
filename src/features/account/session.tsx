@@ -2,18 +2,26 @@
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { auth, configured, readProfile, saveProfile } from "./firebase";
-import { type Profile, profileSchema } from "./profile";
+import { auth, configured, saveProfile } from "./firebase";
+import { accountSchema, type Profile, profileSchema } from "./profile";
 import { Onboarding } from "./onboarding";
 import { Studio } from "@/features/studio/studio";
 import { Button } from "@/components/ui/button";
 import type { DashboardScreen } from "@/features/studio/dashboard-state";
-import type { Profile as CreatorProfile } from "./profile";
 type Session = { uid: string | null; profile: Profile | null };
-export function SessionPage({ setup = false, screen = "home" }: { setup?: boolean; screen?: DashboardScreen }) {
+export function SessionPage({
+  setup = false,
+  screen = "home",
+  referenceId,
+}: {
+  setup?: boolean;
+  screen?: DashboardScreen;
+  referenceId?: string;
+}) {
   const router = useRouter();
   const [session, setSession] = useState<Session>();
   const [error, setError] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
   useEffect(() => {
     let current = 0;
     function accept(value: Session) {
@@ -48,8 +56,13 @@ export function SessionPage({ setup = false, screen = "home" }: { setup?: boolea
         return;
       }
       try {
-        const profile = await readProfile(user.uid);
-        if (token === current) accept({ uid: user.uid, profile });
+        const response = await fetch("/api/auth/me", {
+          headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+        });
+        if (!response.ok) throw new Error("Unable to load the account profile");
+        const account = accountSchema.parse(await response.json());
+        if (token === current)
+          accept({ uid: account.user.uid, profile: account.profile });
       } catch {
         if (token === current) setError(true);
       }
@@ -60,11 +73,24 @@ export function SessionPage({ setup = false, screen = "home" }: { setup?: boolea
     };
   }, [router, setup]);
   async function logout() {
-    if (configured) await signOut(auth());
+    setLogoutError(false);
+    try {
+      const response = await fetch("/api/auth/sign-out", { method: "POST" });
+      if (!response.ok) throw new Error("Unable to clear the account session");
+      if (configured) await signOut(auth());
+    } catch {
+      setLogoutError(true);
+      return;
+    }
     for (const key of ["twinkle.profile", "twinkle.guest", "twinkle.selection"])
       sessionStorage.removeItem(key);
     router.replace("/");
   }
+  const logoutMessage = logoutError && (
+    <p className="wrap py-3" role="alert">
+      We couldn’t log you out. Try again.
+    </p>
+  );
   if (error)
     return (
       <main className="wrap py-28">
@@ -76,6 +102,7 @@ export function SessionPage({ setup = false, screen = "home" }: { setup?: boolea
         <Button variant="outline" onClick={logout}>
           Log out
         </Button>
+        {logoutMessage}
       </main>
     );
   if (!session)
@@ -90,17 +117,26 @@ export function SessionPage({ setup = false, screen = "home" }: { setup?: boolea
     else sessionStorage.setItem("twinkle.profile", JSON.stringify(profile));
     router.replace("/dashboard");
   }
-  async function updateProfile(profile: CreatorProfile) {
+  async function updateProfile(profile: Profile) {
     if (!session) throw Error("No active session");
     if (session.uid) await saveProfile(session.uid, profile);
     else sessionStorage.setItem("twinkle.profile", JSON.stringify(profile));
     setSession({ ...session, profile });
   }
-  if (setup || !session.profile)
-    return (
-      <Onboarding initial={session.profile} finish={finish} logout={logout} />
-    );
   return (
-    <Studio profile={session.profile} logout={logout} screen={screen} onUpdateProfile={updateProfile} />
+    <>
+      {logoutMessage}
+      {setup || !session.profile ? (
+        <Onboarding initial={session.profile} finish={finish} logout={logout} />
+      ) : (
+        <Studio
+          profile={session.profile}
+          logout={logout}
+          screen={screen}
+          referenceId={referenceId}
+          onUpdateProfile={updateProfile}
+        />
+      )}
+    </>
   );
 }

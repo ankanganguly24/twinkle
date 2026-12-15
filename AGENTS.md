@@ -9,6 +9,11 @@ Read README.md, product.md and design.md before changing this repository. These 
 - Default to server components. Isolate interactive controls and browser APIs behind small client boundaries. Never import privileged SDKs into client code. Use the Firebase Web SDK for owner-scoped profile access.
 - Keep catalog data in one place. Never duplicate prices in components or trust totals, roles or purchase state from storage or requests.
 
+## API documentation
+
+- Update the root [api.md](api.md) in the same change whenever you add, change or remove an HTTP endpoint. Group endpoints by their actual HTTP method and use the method and path in each endpoint heading. Use `PATCH` for a partial update and `PUT` for a full replacement.
+- For each endpoint, document its purpose, authentication or ownership rules, request fields, success response and error statuses. Add examples when they clarify the contract.
+
 ## Visual discipline
 
 - Use shadcn/ui first. Adapt components through shared variants. Preserve Radix keyboard navigation, focus trapping, labels and accessible names.
@@ -28,3 +33,21 @@ Read README.md, product.md and design.md before changing this repository. These 
 ## Definition of done
 
 Run npm run check, npm run build and npm run e2e. Add regression tests for changed behaviour and permission boundaries. Verify account recovery and owner isolation when modifying auth or rules. Review git diff, responsive states and keyboard-only operation. Document environment changes and any verification gaps. Commit only intentional files.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

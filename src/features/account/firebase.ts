@@ -4,7 +4,6 @@ import {
   connectFirestoreEmulator,
   getFirestore,
   doc,
-  getDoc,
   setDoc,
 } from "firebase/firestore";
 import { profileSchema, type Profile } from "./profile";
@@ -42,10 +41,6 @@ export function auth() {
 }
 function profileDoc(uid: string) {
   return doc(getFirestore(auth().app), "profiles", uid);
-}
-export async function readProfile(uid: string) {
-  const snapshot = await getDoc(profileDoc(uid));
-  return snapshot.exists() ? profileSchema.parse(snapshot.data()) : null;
 }
 export async function saveProfile(uid: string, profile: Profile) {
   await setDoc(profileDoc(uid), profileSchema.parse(profile));

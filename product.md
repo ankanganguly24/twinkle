@@ -19,3 +19,9 @@ Normal costs ₹400 per month and includes recording or upload, English captions
 ## Coach and 30-day challenge
 
 Recommend a single publishable idea with a hook, a short script or shot list, the reason it fits and a route into recording or upload. Adapt the plan if the creator cannot speak, is in a loud space or has existing clips. Show the supporting source and date where available. Let creators mark a video published, adjust the next action after a missed day and choose what results to share. Use that feedback to recommend one improvement for the next post. Add account-connected metrics once access is available. Defer the daily vlog collection flow until multi-clip editing reliably preserves the moments the creator wants to keep.
+
+The current dashboard uses a local collection of topics for each saved creator focus. It recognizes time, seating, noise, indoor filming and existing footage from the setup field. Adapt keeps the topic and changes the filming setup. More ideas opens the reference library. Why this idea shows a supporting link when one is available. The planner does not perform live research or generate new topics with an AI service.
+
+The profile also accepts optional experience and audience notes of up to 240 characters each. Ideas searches a small, reviewed reference library. Each entry identifies its source, date and what to borrow. Dates marked Reviewed indicate the library review date. The editor keeps the selected reference, editable script, shot directions and caption language in the current dashboard session. The library does not provide live engagement counts.
+
+Deploy the updated Firestore rules before saving the new profile fields to a Firebase project. Existing profiles without these fields remain valid.

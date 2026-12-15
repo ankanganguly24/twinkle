@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import type { ReelBrief } from "./reel-brief";
 
 export type DashboardScreen =
   | "home"
@@ -80,6 +81,9 @@ function readActivity(): DailyActivity {
 }
 
 type DashboardState = {
+  brief: ReelBrief | null;
+  prepareBrief: (brief: ReelBrief, mode: IdeaMode) => void;
+  updateBrief: (brief: ReelBrief) => void;
   files: File[];
   setFiles: (files: File[]) => void;
   draft: LocalDraft | null;
@@ -104,8 +108,15 @@ export function DashboardProvider({
   const [updatedAt, setUpdatedAt] = useState(0);
   const [directions, setDirections] = useState(starterDirections);
   const [ideaMode, setIdeaMode] = useState<IdeaMode>("spoken");
+  const [brief, setBrief] = useState<ReelBrief | null>(null);
   const [activity, setActivity] = useState<DailyActivity | null>(null);
   const [publishedCount, setPublishedCount] = useState(0);
+
+  const prepareBrief = useCallback((next: ReelBrief, mode: IdeaMode) => {
+    setBrief(next);
+    setIdeaMode(mode);
+    setDirections("");
+  }, []);
 
   const setFiles = useCallback((next: File[]) => {
     setFileState(next.slice(0, 6));
@@ -157,6 +168,9 @@ export function DashboardProvider({
 
   const value = useMemo(
     () => ({
+      brief,
+      prepareBrief,
+      updateBrief: setBrief,
       files,
       setFiles,
       draft,
@@ -171,11 +185,13 @@ export function DashboardProvider({
     }),
     [
       activity,
+      brief,
       directions,
       draft,
       files,
       ideaMode,
       markPublished,
+      prepareBrief,
       publishedCount,
       recordDailyLogin,
       setFiles,
