@@ -12,7 +12,7 @@ const reference = z.strictObject({
     .max(2048)
     .refine((url) => URL.canParse(url) && new URL(url).protocol === "https:"),
   date: z.string().max(40),
-  dateLabel: z.string().max(40),
+  dateLabel: z.enum(["Updated", "Published", "Reviewed"]),
   takeaway: z.string().max(1000),
 });
 export const briefSchema = z.strictObject({

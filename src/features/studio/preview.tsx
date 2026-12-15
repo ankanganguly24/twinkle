@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Film, Trash2, Lightbulb } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Camera } from "./camera";
+import { PublicUpload } from "./public-upload";
 import { EditBrief } from "./edit-brief";
 
 type Clip = { src: string; name: string; size: number; file: File };
@@ -35,33 +36,36 @@ export function Preview({
     [],
   );
 
-  const updateClips = useCallback((files: File[], append = false, persist = true) => {
-    const previous = currentClips.current;
-    const preserved = append ? previous : [];
-    if (
-      preserved.length + files.length > 6 ||
-      files.some((file) => !file.type.startsWith("video/"))
-    ) {
-      setError("Choose up to six video clips.");
-      return;
-    }
-    const next = [
-      ...preserved,
-      ...files.map((file) => ({
-        src: URL.createObjectURL(file),
-        name: file.name,
-        size: file.size,
-        file,
-      })),
-    ];
-    if (!append) for (const clip of previous) URL.revokeObjectURL(clip.src);
-    currentClips.current = next;
-    setClips(next);
-    setIndex(preserved.length);
-    setError("");
-    onClipsChange(next.map(({ name, size }) => ({ name, size })));
-    if (persist) onFilesChange(next.map((clip) => clip.file));
-  }, [onClipsChange, onFilesChange]);
+  const updateClips = useCallback(
+    (files: File[], append = false, persist = true) => {
+      const previous = currentClips.current;
+      const preserved = append ? previous : [];
+      if (
+        preserved.length + files.length > 6 ||
+        files.some((file) => !file.type.startsWith("video/"))
+      ) {
+        setError("Choose up to six video clips.");
+        return;
+      }
+      const next = [
+        ...preserved,
+        ...files.map((file) => ({
+          src: URL.createObjectURL(file),
+          name: file.name,
+          size: file.size,
+          file,
+        })),
+      ];
+      if (!append) for (const clip of previous) URL.revokeObjectURL(clip.src);
+      currentClips.current = next;
+      setClips(next);
+      setIndex(preserved.length);
+      setError("");
+      onClipsChange(next.map(({ name, size }) => ({ name, size })));
+      if (persist) onFilesChange(next.map((clip) => clip.file));
+    },
+    [onClipsChange, onFilesChange],
+  );
 
   useEffect(() => {
     if (!incomingFiles || lastIncomingFiles.current === incomingFiles) return;
@@ -122,7 +126,9 @@ export function Preview({
       </div>
 
       {error && <p role="alert">{error}</p>}
-      <p className="text-xs">Local preview only · Clips stay on this device</p>
+      <p className="text-xs">
+        Local preview · Cloud upload requires your permission
+      </p>
       {clips.length > 0 && (
         <div className="flex items-center gap-2 flex-wrap">
           {clips.map((clip, i) => (
@@ -147,6 +153,7 @@ export function Preview({
           </Button>
         </div>
       )}
+      {clips.map((clip, i) => <div key={clip.src} hidden={i !== index} className="w-full max-w-xl"><PublicUpload file={clip.file} /></div>)}
       <div className="w-full max-w-xl">
         <EditBrief value={directions} onChange={onDirectionsChange} />
       </div>

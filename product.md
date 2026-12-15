@@ -14,7 +14,7 @@ Use cleared audio and duck music under speech. For silent footage, test beat-ali
 
 Start Auto Edit with a gallery of original Twinkle templates and previews. The creator picks a treatment before processing and can adjust the first cut's captions, pacing, B-roll and music before export.
 
-Plan to store private uploaded footage and finished exports in UploadThing for seven days per file. Show the deadline before upload and again when the export is ready. Ask creators to download their originals and finished videos to their device before expiry. Twinkle keeps saved project text separately and retains no media backups.
+Keep footage on the device by default. Creators may explicitly choose a public UploadThing copy for an individual clip after being told that anyone with the link can access it. Cloud copies expire after seven days. Show the deadline and ask creators to download their originals and finished videos to their device before expiry. Twinkle keeps saved project text separately and retains no media backups. Private cloud storage remains available when configured.
 
 ## Pricing
 

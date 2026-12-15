@@ -11,3 +11,5 @@ playwright-report/
 .firebase/
 *.pem
 *serviceAccount*.json
+
+.next-e2e/
