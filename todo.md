@@ -28,7 +28,7 @@ Phase 5 can be built in parallel with the editor once projects and jobs are read
 
 [Phase 1 system design](docs/phase-1-saved-projects.md) covers storage, ownership, concurrency and implementation order.
 
-The ten saved-project API routes are implemented. See [api.md](api.md#saved-project-api) for their contracts, including pagination, folder moves and version checks. Studio integration remains pending.
+The saved-project routes are integrated into Projects and Editor. Creators can create, reopen, search, paginate, duplicate, archive, delete and organize projects and folders. See [api.md](api.md#saved-project-api). Authenticated account isolation remains covered by the emulator route tests.
 
 **Done when** a signed-in creator can turn an edit brief into a project, reopen it after refresh, organize it into a folder, duplicate it and delete it. Verify that a second account cannot read or mutate either project.
 
@@ -43,23 +43,7 @@ Use the [Twinkle UploadThing app](https://uploadthing.com/dashboard/ankanganguly
 - Stop issuing playback and download URLs at expiry and cap signed URL lifetimes at the file's expiry. Reject processing if a required source has expired. Run a scheduled sweep for due files, delete them through UploadThing, and retry provider failures without granting access again. Apply cleanup to incomplete uploads and temporary worker files as well. [UploadThing deletion and signing API](https://docs.uploadthing.com/api-reference/ut-api)
 - Keep project text and a minimal expired-file status so the creator knows to re-upload from their device. Keep no Twinkle media backups or recoverable copies. Before launch, verify the provider's deletion behavior and test expired links, failed cleanup retries and project reopening after expiry.
 
-| Method | Path | Planned contract |
-| --- | --- | --- |
-| GET | `/api/projects/{projectId}/assets` | List source takes, audio, graphics and generated assets with duration, dimensions, provenance, processing status and expiry. |
-| POST | `/api/projects/{projectId}/uploads` | Issue a resumable upload session after the creator chooses to transfer a file. Accept media type, size and purpose. |
-| POST | `/api/projects/{projectId}/uploads/{uploadId}/complete` | Verify the uploaded object and register an asset. Queue metadata extraction and a playback proxy if needed. |
-| GET | `/api/projects/{projectId}/assets/{assetId}/playback` | Authorize the project owner and return signed access to a playable rendition or the original file for download. Return the media expiry and respond with `410` for known expired media. |
-| POST | `/api/projects/{projectId}/imports` | Import creator-authorized media from an approved media source. Validate source access, allowed hosts and rights. |
-| DELETE | `/api/projects/{projectId}/assets/{assetId}` | Remove an unused asset or return a conflict if a retained revision still depends on it. |
-| GET | `/api/projects/{projectId}/jobs/{jobId}` | Poll processing status and retrieve result references. For AI edits, return the stage and any proposal, preview, clarification or no-change result. |
-| POST | `/api/projects/{projectId}/jobs/{jobId}/cancel` | Request cancellation and return the resulting job state. |
-| POST | `/api/projects/{projectId}/jobs/{jobId}/retry` | Retry an eligible failed job without duplicating work or output. |
-| POST | `/api/projects/{projectId}/mobile-upload-sessions` | Issue a short-lived, single-use QR pairing code for a specific project and upload purpose. |
-| GET | `/api/projects/{projectId}/mobile-upload-sessions/{sessionId}` | Let the signed-in desktop owner poll paired, uploading, completed, expired and canceled states. Return the registered asset ID on completion. |
-| POST | `/api/mobile-upload-sessions/{sessionId}/claim` | Exchange the one-time code for an upload grant bound to the specified project and one validated file. The grant gives the phone upload access only. |
-| DELETE | `/api/projects/{projectId}/mobile-upload-sessions/{sessionId}` | Cancel the pairing session and revoke unused upload access. |
-| GET | `/api/projects/{projectId}/uploads/{uploadId}` | Return resumable upload state to the authorized owner so a reconnect can continue with the same verified upload. |
-| DELETE | `/api/projects/{projectId}/uploads/{uploadId}` | Cancel an incomplete upload and schedule cleanup of partial data. |
+The Phase 2 routes are implemented. See [api.md](api.md#private-media-and-jobs) and the [runtime setup](docs/phase-2-private-media.md). Live provider verification and scheduler configuration remain pending.
 
 ### Processing operations
 
@@ -81,15 +65,11 @@ Build the shared `POST /api/projects/{projectId}/processing-jobs` contract in Ph
 
 ### Usage limits
 
-| Method | Path | Planned contract |
-| --- | --- | --- |
-| GET | `/api/capabilities` | Report available operations, account limits and reason codes the interface can display when an operation is gated. Enforce the same limits on the server. |
-| POST | `/api/processing/estimates` | Estimate usage for a proposed operation and input duration, including remaining allowance when applicable. The estimate is read-only. |
-| GET | `/api/usage` | Report current processing quotas, reserved work and available capacity. |
-
-**Done when** an owner can upload, replay and download a clip, reconnect to an interrupted upload and safely retry a job. Verify QR expiry, quota enforcement, cross-account denial and permanent media cleanup, including temporary files and failed deletion retries.
+Capabilities, usage and estimates are available in [api.md](api.md#private-media-and-jobs). Future operations remain gated until their delivery phase.
 
 ## 3. Editable drafts and export
+
+All 32 HTTP operations are implemented on the Phase 3 branch. See [API contracts](api.md) and [worker setup and release checks](docs/phase-3-editor.md). Production worker hosting, scheduling and private storage remain release dependencies.
 
 | Method | Path | Planned contract |
 | --- | --- | --- |

@@ -29,7 +29,7 @@ function response(data: unknown, status = 200, version?: number) {
     headers: { ...headers, ...(version ? { ETag: '"' + version + '"' } : {}) },
   });
 }
-async function body(request: NextRequest) {
+export async function body(request: NextRequest) {
   if (
     request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
     "application/json"
@@ -55,12 +55,12 @@ async function body(request: NextRequest) {
     throw new ProjectError(400, "Invalid JSON.");
   }
 }
-function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+export function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new ProjectError(400, "Invalid request fields.");
   return result.data;
 }
-function key(request: NextRequest) {
+export function key(request: NextRequest) {
   const value = request.headers.get("idempotency-key");
   if (!value || !/^[A-Za-z0-9_-]{16,128}$/.test(value))
     throw new ProjectError(400, "Provide a valid Idempotency-Key.");

@@ -45,6 +45,17 @@ test("planned pricing to studio with local recording", async ({
     .getByLabel("Upload", { exact: true })
     .setInputFiles("public/squat-demo.mp4");
   await expect(page.getByRole("button", { name: "Clip 1" })).toBeVisible();
+  const transfers: string[] = [];
+  page.on("request", (request) => {
+    if (/\/api\/uploadthing|\/uploads(?:\?|$)/.test(request.url()))
+      transfers.push(request.url());
+  });
+  await expect(page.getByRole("radio", { name: "Keep on this device" })).toBeChecked();
+  await page.getByRole("radio", { name: /Allow public upload/ }).check();
+  await expect(page.getByRole("button", { name: "Upload publicly" })).toBeVisible();
+  await page.getByRole("radio", { name: "Keep on this device" }).check();
+  await expect(page.getByRole("button", { name: "Upload publicly" })).toHaveCount(0);
+  expect(transfers).toHaveLength(0);
   await page.getByRole("button", { name: "Record", exact: true }).click();
   await page
     .getByRole("button", { name: "Enable camera and microphone" })

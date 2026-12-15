@@ -58,6 +58,108 @@ Delete the project and adjust its folder count. Returns 204, including for an al
 
 Delete the folder and unfile its projects. Returns 204, including for an already deleted folder.
 
+## Private media and jobs
+
+All endpoints require Firebase authentication and project ownership except the scoped mobile claim, signed UploadThing callbacks and the secret-protected maintenance endpoint. Responses use no-store. Uploads require configured UploadThing storage. Public uploads require explicit consent for each file. Anyone with a public file link can access it. Files are limited to 256 MiB and 180 seconds after inspection. Originals expire seven days after registration. Reserved uploads expire after one hour.
+
+Supported types are video/mp4, video/quicktime, video/webm, audio/mpeg, audio/wav, image/png, image/jpeg and image/gif. Upload requests require an Idempotency-Key. Access URLs last at most five minutes and never exceed media expiry. Storage is limited to 1 GiB per user and 30 reservations per hour.
+
+Errors return an error string. Statuses include 400 for invalid input, 401 for invalid identity or grant, 403 for disallowed origin or source host, 404 for inaccessible resources, 409 for conflicting state, 410 for expired media, 413 for oversized bodies, 415 for non-JSON bodies, 429 for quota limits, 502 for service failures and 503 for missing storage configuration.
+
+### GET · Private media
+
+#### `GET /api/projects/{projectId}/assets`
+
+List owned media summaries. Optional cursor is the last returned ID. Returns 200 with assets and nextCursor.
+
+#### `GET /api/projects/{projectId}/uploads/{uploadId}`
+
+Read the owned reservation or upload status. Returns 200 with media metadata, or 410 after expiry.
+
+#### `GET /api/projects/{projectId}/assets/{assetId}/playback`
+
+Return a short-lived signed URL for a ready owned asset, with URL and media expiry timestamps. Returns 200.
+
+#### `GET /api/projects/{projectId}/jobs/{jobId}`
+
+Read an owned job. Returns 200 with state, progress, assetId and sanitized errorCode.
+
+#### `GET /api/projects/{projectId}/mobile-upload-sessions/{sessionId}`
+
+Read the owner's pairing state, expiry and upload ID.
+
+#### `GET /api/capabilities`
+
+Return available upload and processing capabilities and limits for the signed-in user.
+
+#### `GET /api/usage`
+
+Return the signed-in user's reserved and stored bytes and storage limit.
+
+#### `GET /api/uploadthing`
+
+UploadThing SDK handler. The privateMedia and publicMedia routes validate a matching reservation with Firebase identity or a scoped mobile grant. Public reservations require explicit consent. Provider callbacks register the file and queue inspection.
+
+### POST · Private media
+
+#### `POST /api/uploadthing`
+
+Use the UploadThing client protocol with the reserved endpoint, file metadata and input containing projectId and uploadId. Requires the owner session or scoped mobile grant and a matching reservation. Public uploads require separate consent. Returns 200 with upload instructions or a provider callback acknowledgement. Invalid requests, unauthorized grants and mismatched reservations return 4xx. Provider errors return 5xx.
+
+#### `POST /api/projects/{projectId}/uploads`
+
+Reserve a private file with size in bytes, type, purpose (source, audio or image), and name. For a public file, send `{ "publicConsent": true, "file": { "size": 1024, "type": "video/mp4", "purpose": "source", "name": "clip.mp4" } }`. Supply Idempotency-Key. Returns 201 with upload and endpoint. Pass projectId and uploadId to the returned UploadThing route. Public and private reservations cannot be interchanged. Public uploads return 503 unless configured.
+
+#### `POST /api/projects/{projectId}/uploads/{uploadId}/complete`
+
+Confirm a verified callback has registered the upload. Returns 200 with media metadata or 409 while awaiting the callback. No body.
+
+#### `POST /api/projects/{projectId}/imports`
+
+Import a rights-confirmed file from an exact HTTPS host in MEDIA_IMPORT_HOSTS. Supply url, rightsConfirmed true, file (the upload fields), and Idempotency-Key. Maximum 32 MiB. Returns 202 with media metadata.
+
+#### `POST /api/projects/{projectId}/processing-jobs`
+
+Send `assetId` and `operation`. For `inspect_media` this returns the existing job ID. For `transcribe`, `generate_captions`, `suggest_cuts` or `clean_audio`, supply an Idempotency-Key and optionally a revisionId and options. These operations work on the source clip. Caption and cut proposals require its transcript and return 409 if missing. Options include style, emphasis, emoji, noiseReduction (0–1) and normalize. Returns 202 with jobId and exportId for new operations. Read results through the export detail route. Review the proposed track before applying it with PUT. Missing runtime configuration returns 503, invalid fields 400, missing sources 404, unavailable sources 409 or 410 and rate limits 429.
+
+#### `POST /api/projects/{projectId}/jobs/{jobId}/cancel`
+
+Cancel a queued or running owned job. Returns 200 with the job state.
+
+#### `POST /api/projects/{projectId}/jobs/{jobId}/retry`
+
+Retry a failed or canceled owned job while its media remains available, up to three attempts. Returns 202 with the job state.
+
+#### `POST /api/projects/{projectId}/mobile-upload-sessions`
+
+Create a ten-minute pairing grant for the owned project. Returns 201 with id, grant and expiresAt. No body.
+
+#### `POST /api/mobile-upload-sessions/{sessionId}/claim`
+
+Exchange the grant and file fields for a reservation. Returns 201 with upload, projectId and endpoint. Send the grant as x-twinkle-upload-grant on the subsequent UploadThing request.
+
+#### `POST /api/processing/estimates`
+
+Estimate storage for a positive size in bytes. Returns 200 with bytes and maxBytes.
+
+#### `POST /api/media-maintenance`
+
+Server scheduler endpoint. Requires Authorization Bearer with MEDIA_MAINTENANCE_SECRET. Deletes due media, clears expired pairing sessions and runs one queued inspection, processing or render job and cleans expired outputs. Returns 200 with counts.
+
+### DELETE · Private media
+
+#### `DELETE /api/projects/{projectId}/assets/{assetId}`
+
+Delete owned media and release its quota after provider deletion. Returns 202 with deleted indicating whether deletion completed. Failed deletion is retried by maintenance.
+
+#### `DELETE /api/projects/{projectId}/uploads/{uploadId}`
+
+Cancel and delete the owned upload using the same cleanup flow. Returns 202 with deleted.
+
+#### `DELETE /api/projects/{projectId}/mobile-upload-sessions/{sessionId}`
+
+Revoke an owned pairing grant and schedule cleanup of a pending upload. Returns 204.
+
 ## GET
 
 ### `GET /api/auth/me`
@@ -100,10 +202,160 @@ Send at least one of `name`, `niche`, `format`, `language`, `experience` or `aud
 
 `200 OK` returns the same `{ user, profile }` shape as GET, with the updated profile. `400` means invalid fields or an empty patch, `401` means the session is missing or denied, `403` means a disallowed origin, and `404` means the user needs to finish onboarding. `413` means the declared body size exceeds the limit and `415` means a JSON content type is required. `429` indicates throttling, and `502` or `503` indicate a provider or configuration failure.
 
-## PUT
+## Editor and exports
 
-No endpoints currently use `PUT`. Use it to replace a resource.
+All routes below require a verified Firebase bearer token or API session. Every project and asset must belong to that account. Cross-project assets must first be registered in the owner's library. Responses are private and uncached. Mutations require same-origin requests when Origin is present. Send application/json for bodies up to 64 KiB.
 
-## DELETE
+Common errors include 400 for validation, 401 for authentication, 403 for origin or download signature, 404 for unavailable resources, 409 for conflicts, 410 for expiry, 412 for stale edits, 413 for size, 415 for content type, 428 for missing version, 429 for job limits, 502 for service errors and 503 for missing runtime configuration.
 
-No endpoints currently use `DELETE`.
+Read the edit first. The initial ETag is `"0"`. Supply its quoted value in If-Match for edit, caption track, mix, thumbnail and restore writes. Each successful write atomically returns 200 with edit, revisionId, version, createdAt and a new ETag. Times are integer milliseconds. A draft supports 60 clips, 20 unique source assets, 80 elements, 12 tracks, 500 cues per track and 180 seconds. PATCH operation lists contain 1–100 operations. All operations succeed together or the draft remains unchanged.
+
+Example replacement draft
+
+```json
+{"clips":[{"id":"first","assetId":"verifiedAssetId","startMs":0,"endMs":3000}],"framing":{"ratio":"9:16","mode":"fit","safeArea":true}}
+```
+
+Preview, export and processing submissions require a fresh Idempotency-Key (16–128 letters, digits, underscores or hyphens). Exact retries reuse the job. The combined limit is 30 new jobs per account per hour. Use GET job status and POST cancel or retry from Phase 2. Rendered outputs are private. A preview expires with the earliest source and a completed export expires seven days after rendering. Download requests require the same owner session even with a signed URL.
+
+### GET · Editor and exports
+
+#### `GET /api/projects/{projectId}/edit`
+
+Load the editable timeline, scenes, elements, mix and output framing. Optional revisionId. Returns 200 with edit, revisionId, version and ETag.
+
+#### `GET /api/projects/{projectId}/revisions`
+
+List saved revisions for undo, redo and comparison with the original. Optional cursor. Returns 200 with revisions and nextCursor.
+
+#### `GET /api/projects/{projectId}/revisions/{revisionId}`
+
+Retrieve the exact saved edit, including its source asset references. No body. Returns 200 with edit, revisionId, version and ETag.
+
+#### `GET /api/projects/{projectId}/exports`
+
+List past and in-progress exports and their revision IDs. Optional cursor. Returns 200 with exports, including preview and processing jobs, and nextCursor.
+
+#### `GET /api/projects/{projectId}/exports/{exportId}`
+
+Get export status, format, expiry and a short-lived download link when ready. Returns 200 with state, progress, revisionId, format, result, errorCode, expiresAt and, for ready files, downloadUrl and downloadExpiresAt. Follow the returned URL unchanged within five minutes. Single byte ranges return 206 or 416.
+
+#### `GET /api/library/assets`
+
+List reusable creator-owned assets such as music, graphics and logos across authorized projects. Optional type, rights and cursor. Returns 200 with assets and nextCursor.
+
+#### `GET /api/projects/{projectId}/transcript`
+
+Return detected language, timestamped words, speaker labels where available, and transcriber confidence. Optional assetId, defaults to latest. Returns 200 with language, confidence, words and expiresAt. Local Whisper does not infer speaker identities.
+
+#### `GET /api/projects/{projectId}/captions`
+
+List source and translated tracks with cue and word timing for the selected revision. Optional revisionId. Returns 200 with tracks, version and revisionId.
+
+#### `GET /api/editor/catalog`
+
+List supported languages, effect types and caption, transition, motion and export presets. No parameters. Returns 200 with languages, effects, transitions, motion, styles, presets and formats.
+
+#### `GET /api/media-library`
+
+Search cleared B-roll, images, GIFs, music and sound effects. Optional type and search. Returns 200 with matching assets and credits. Supported types are b-roll, image, gif, music and sound-effect. Entries contain a relative URL or inline data URL. Check the terms and attribution on each item.
+
+#### `GET /api/styles`
+
+List built-in and creator-owned presets with preview settings. Optional cursor. Returns 200 with styles and nextCursor.
+
+#### `GET /api/brand-kits`
+
+List available logos, font assets, colors and default styles by kit. Optional cursor. Returns 200 with kits and nextCursor.
+
+#### `GET /api/dictionary`
+
+Read custom spellings and pronunciation hints for names and specialist terms. No parameters. Returns 200 with entries.
+
+### POST · Editor and exports
+
+#### `POST /api/projects/{projectId}/revisions/{revisionId}/restore`
+
+Restore a saved revision as a new revision so both versions remain available. No body. The revision ID is in the path.
+
+#### `POST /api/projects/{projectId}/previews`
+
+Render a playable preview for a particular revision or the original footage. Send revisionId and optional original (first untrimmed source), resolution, fps or preset. Returns 202 with jobId, exportId and state.
+
+#### `POST /api/projects/{projectId}/exports`
+
+Render a specific saved revision as an MP4 with optional burned-in captions, a clean or music-free video, SRT or VTT, a subtitle overlay, or a thumbnail. Send revisionId, format (mp4, thumbnail, overlay, srt or vtt), resolution (360p, 720p or 1080p), fps (24, 25, 30 or 60), preset (draft, standard or quality), optional trackId and boolean burnCaptions, clean and musicFree. Only revisionId is required. Returns 202 with jobId, exportId and state.
+
+#### `POST /api/projects/{projectId}/captions/imports`
+
+Parse an uploaded SRT or VTT file into a reviewable track. Send language and content as UTF-8 text. Returns 200 with track and issues without applying changes.
+
+#### `POST /api/library/assets`
+
+Register a verified upload or authorized project asset in the reusable library. Send projectId, assetId, rights (owned or licensed) and rightsConfirmed true. Returns 201 with the registration.
+
+#### `POST /api/styles`
+
+Save a reusable caption, editing, thumbnail or export preset. Send name, kind (caption, editing, thumbnail or export) and settings. Settings accept font, size, color, highlight, animation, emoji, lineLength, position, bold and preset. Returns 201 with the style.
+
+#### `POST /api/brand-kits`
+
+Create a kit using verified brand asset references. Send name and optional logos (owned image IDs), fonts (Inter or Manrope), colors and styles (IDs). Returns 201 with the kit.
+
+### PATCH · Editor and exports
+
+#### `PATCH /api/projects/{projectId}/edit`
+
+Apply validated operations to trim, split, combine or reorder takes, restore a cut, or add or move an element. Send operations with op. add and restore take clip and optional index. trim takes id and source bounds. split takes id, atMs and newId. combine joins the next contiguous range of the same asset. move takes id and index. remove and removeElement take id. element upserts an element with id, kind, startMs, endMs and text or assetId. moveElement takes id, bounds and optional x/y. frame takes framing. Crop uses normalized x, y, width and height.
+
+#### `PATCH /api/projects/{projectId}/captions/{trackId}`
+
+Correct words, find and replace text, split or merge cues, adjust timing and position, or override emphasis and style per cue. Send operations with op. replace takes find and replacement. update takes id and changes. split takes id, atMs, newId and character offset. merge, remove and reset take id. add takes cue.
+
+#### `PATCH /api/styles/{styleId}`
+
+Change part of a saved preset. Send changed creation fields. Returns 200 with the updated object.
+
+#### `PATCH /api/brand-kits/{brandKitId}`
+
+Update a kit's logos, colors, fonts or default templates. Send changed creation fields. Returns 200 with the updated object.
+
+#### `PATCH /api/projects/{projectId}/audio-mix`
+
+Change voice, music and effects levels, fades, ducking, mute or music removal in a new edit revision. Send any of voice, music, effects, noiseReduction (0–1), fadeInMs, fadeOutMs, mute, ducking, removeMusic or normalize.
+
+### PUT · Editor and exports
+
+#### `PUT /api/projects/{projectId}/edit`
+
+Replace the complete draft timeline, for example when importing an edit from an accepted edit file. Send clips plus optional elements, framing, mix, thumbnail and tracks. Each clip has id, assetId, startMs, endMs and optional role and crop.
+
+#### `PUT /api/projects/{projectId}/captions/{trackId}`
+
+Replace an entire caption track with validated timed cues. Send language, optional style and cues with id, startMs, endMs, text and optional words, style, emphasis or visible. Word fields include text, startMs, endMs, speaker and confidence.
+
+#### `PUT /api/dictionary`
+
+Replace the creator's vocabulary with a validated set of entries. Send entries with term, spelling and optional pronunciation, up to 150. Returns 200 with saved entries.
+
+#### `PUT /api/projects/{projectId}/thumbnail`
+
+Select a source frame, uploaded image or approved generated thumbnail and save crop or title settings. Send frameMs or assetId, optional crop and title.
+
+### DELETE · Editor and exports
+
+#### `DELETE /api/projects/{projectId}/captions/{trackId}`
+
+Remove an unused or selected caption track in a new edit revision. No body. The path identifies the track.
+
+#### `DELETE /api/styles/{styleId}`
+
+Remove a creator-owned preset from future selection. No body. Returns 204.
+
+#### `DELETE /api/brand-kits/{brandKitId}`
+
+Remove a kit from future use while preserving assets used by saved revisions. No body. Returns 204.
+
+#### `DELETE /api/library/assets/{assetId}`
+
+Remove an account-owned library registration. The original project media is not deleted. Returns 204. Returns 404 for an unknown registration. Cross-project edits using this registration require re-registration before another render.

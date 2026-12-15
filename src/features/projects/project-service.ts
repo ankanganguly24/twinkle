@@ -29,6 +29,7 @@ const projectSchema = z.object({
   brief: briefSchema.nullable(),
   schemaVersion: z.literal(1),
   version: z.number().int().positive(),
+  mediaCount: z.number().int().nonnegative().default(0),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -157,6 +158,8 @@ export async function changeProject(
       throw missing();
     }
     const current = readProject(doc.data());
+    if (!patch && current.mediaCount > 0)
+      throw new ProjectError(409, "Remove project media before deleting the project.");
     if (patch && version !== current.version)
       throw new ProjectError(412, "Project has changed.");
     const nextFolder = patch

@@ -249,7 +249,7 @@ export function TodayPlanner({
           <section className="border bg-card p-5">
             <h2 className="text-xl">Record or upload</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              Your clips stay on this device.
+              Your clips stay local by default.
             </p>
             <div className="mt-4 grid gap-2">
               <Camera

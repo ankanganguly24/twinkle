@@ -91,6 +91,48 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "mediaRecords",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "uid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "projectId",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "mediaRecords",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "state",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "nextCleanupAt",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "mediaJobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "state",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "leaseUntil",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [
@@ -103,6 +145,41 @@
       "collectionGroup": "projectOperations",
       "fieldPath": "expiresAt",
       "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "revisions",
+      "fieldPath": "edit",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "editorOutputs",
+      "fieldPath": "edit",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "editorOutputs",
+      "fieldPath": "opts",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "editorOutputs",
+      "fieldPath": "processInput",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "mediaJobs",
+      "fieldPath": "result",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "transcripts",
+      "fieldPath": "words",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "editorSettings",
+      "fieldPath": "entries",
       "indexes": []
     }
   ]
