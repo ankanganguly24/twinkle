@@ -19,7 +19,7 @@ Open [Twinkle](http://127.0.0.1:3000). No separate font installation is required
 
 For a production build, set `TWINKLE_SITE_URL` to the public origin (for example, `https://example.com`) so social previews use the right image URL. On Vercel, the production project URL is used when this value is empty.
 
-For a quick tour, choose **Try a shot plan**, continue as a guest and pick Fitness. In the studio, choose **Help me find an idea**, **Record**, or **Upload**. In a supported browser, Record requests camera and microphone access only after you enable it. Recordings and uploads are held in the page and released when you leave the studio.
+For a quick tour, connect Firebase, choose **Try a shot plan**, create an account and pick Fitness. In the studio, choose **Help me find an idea**, **Record**, or **Upload**. In a supported browser, Record requests camera and microphone access only after you enable it. Recordings and uploads are held in the page and released when you leave the studio.
 
 ## Current scope
 
@@ -29,7 +29,7 @@ For a quick tour, choose **Try a shot plan**, continue as a guest and pick Fitne
 | \`/pricing\` | Normal (₹400/month) and Creator (₹800/month), without checkout |
 | \`POST /api/quote\` | Legacy estimate endpoint, retained for existing clients |
 | \`/tools\` | Placeholder for future free utilities |
-| \`/login\`, \`/signup\` | Firebase email and password, recovery and a separate guest path |
+| \`/login\`, \`/signup\` | Firebase email and password and recovery |
 | \`/onboarding\` | Four questions, also used to edit the profile |
 | \`/dashboard\` | Shot plans, local recording and clip preview, and a local-only edit brief |
 
@@ -43,7 +43,7 @@ Automatic editing, AI research, challenge progress, finished video exports, chec
 4. With a signed-in Firebase CLI, run `firebase deploy --only firestore:rules --project YOUR_DEDICATED_PROJECT_ID`. Restart the development server or rebuild after changing public config.
 5. Verify account creation, refresh persistence, sign-out, password recovery and a second account denied access to the first profile. The web config is public. Access is enforced by Firebase Auth and Firestore rules.
 
-The guest path never creates a Firebase identity. Guest profiles and previously saved estimates use session storage. Signed-in profiles use `profiles/{uid}`. The [API reference](api.md) covers every endpoint, including Firebase authentication and the owner-scoped profile read. The auth API uses the Firebase web app configuration and requires no service account.
+Previously created guest sessions and saved estimates remain in session storage. Signed-in profiles use `profiles/{uid}`. The [API reference](api.md) covers every endpoint, including Firebase authentication and the owner-scoped profile read. The auth API uses the Firebase web app configuration and requires no service account.
 
 ## Verify changes
 

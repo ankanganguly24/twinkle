@@ -1,11 +1,14 @@
 import { expect, test } from "@playwright/test";
+import { createTestAccount } from "./support/create-account";
+test.skip(process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS !== "1", "Requires local Firebase emulators");
 
 test("Today uses the profile and filming setup through adaptation and editing", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/signup");
-  await page.getByText("Continue as guest").click();
+  await expect(page.getByText("Continue as guest")).toHaveCount(0);
+  await createTestAccount(page);
   await page.getByPlaceholder("First name or creator name").fill("Mira");
   for (const choice of ["Travel", "Talking head", "English"]) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();

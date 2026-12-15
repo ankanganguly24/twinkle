@@ -1,9 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { Frame } from "@/features/marketing/frame";
 import { fitnessWeek } from "@/features/marketing/fitness-examples";
-import { Button } from "@/components/ui/button";
+import { StudioAction } from "@/features/marketing/studio-action";
 
 export const metadata = { title: "Fitness use cases" };
 const examples = [
@@ -73,11 +72,7 @@ export default function UseCase() {
           )}
         </div>
         <div className="mt-8 flex flex-wrap items-center gap-5">
-          <Button asChild>
-            <Link href="/signup">
-              Try a shot plan <ArrowRight />
-            </Link>
-          </Button>
+          <StudioAction />
           <Link
             className="font-ui text-sm underline underline-offset-4"
             href="/#the-edit"

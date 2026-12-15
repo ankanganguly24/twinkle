@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { StudioAction } from "@/features/marketing/studio-action";
 
 const plans = [
   {
@@ -73,12 +74,11 @@ export function Plans({ standalone = false }: { standalone?: boolean }) {
           Plans and checkout are being prepared. The shot planner and local
           clip preview are available today.
         </p>
-        <Button asChild className="mt-5">
-          <Link href={standalone ? "/signup" : "/pricing"}>
-            {standalone ? "Try a shot plan" : "See pricing"}
-            <ArrowRight />
-          </Link>
-        </Button>
+        {standalone ? <StudioAction className="mt-5" /> : (
+          <Button asChild className="mt-5">
+            <Link href="/pricing">See pricing <ArrowRight /></Link>
+          </Button>
+        )}
       </div>
     </section>
   );

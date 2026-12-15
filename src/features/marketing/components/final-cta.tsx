@@ -1,7 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { StudioAction } from "@/features/marketing/studio-action";
 
 export function FinalCta() {
   return (
@@ -17,16 +15,7 @@ export function FinalCta() {
           <p className="mt-5 text-lg">
             Bring your ideas, your footage or just yourself.
           </p>
-          <Button
-            asChild
-            variant="destructive"
-            size="lg"
-            className="mt-7 focus-visible:ring-foreground"
-          >
-            <Link href="/signup">
-              Try a shot plan <ArrowUpRight />
-            </Link>
-          </Button>
+          <StudioAction variant="destructive" size="lg" className="mt-7 focus-visible:ring-foreground" />
         </div>
         <div className="final-photo" aria-hidden>
           <Image

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { ArrowDown, ArrowRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowDown } from "lucide-react";
+import { StudioAction } from "@/features/marketing/studio-action";
 import { BrandMark } from "@/components/brand";
 import { Art } from "@/features/marketing/art";
 
@@ -23,11 +23,7 @@ export function Hero() {
           captions, visuals, and sound.
         </p>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
-          <Button asChild size="lg" className="hero-action">
-            <Link href="/signup">
-              Try a shot plan <ArrowRight />
-            </Link>
-          </Button>
+          <StudioAction size="lg" className="hero-action" />
           <Link
             className="inline-flex min-h-11 items-center gap-2 font-ui text-sm font-medium underline underline-offset-4"
             href="#the-edit"

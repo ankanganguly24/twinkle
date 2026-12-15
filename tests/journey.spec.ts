@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { createTestAccount } from "./support/create-account";
 test.use({
   launchOptions: {
     executablePath: process.env.CHROME_BIN,
@@ -9,9 +10,10 @@ test.use({
   },
   permissions: ["camera", "microphone"],
 });
-test("planned pricing to guest studio with local recording", async ({
+test("planned pricing to studio with local recording", async ({
   page,
 }) => {
+  test.skip(process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS !== "1", "Requires local Firebase emulators");
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.screenshot({ path: "test-results/home.png" });
@@ -26,7 +28,8 @@ test("planned pricing to guest studio with local recording", async ({
     page.getByRole("heading", { name: "Creator", exact: true }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Try a shot plan" }).click();
-  await page.getByText("Continue as guest").click();
+  await expect(page.getByText("Continue as guest")).toHaveCount(0);
+  await createTestAccount(page);
   await page.getByPlaceholder("First name or creator name").fill("Ankan");
   for (const choice of ["Fitness", "Silent vlog", "Hinglish"]) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();

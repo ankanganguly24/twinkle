@@ -28,17 +28,13 @@ export function Builder({ embedded = false }: { embedded?: boolean }) {
       });
       if (!response.ok) throw Error();
       sessionStorage.setItem("twinkle.selection", JSON.stringify(selection));
-      const guest = sessionStorage.getItem("twinkle.guest") === "yes";
       let signedIn = false;
-      if (!guest) {
-        const { auth, configured } =
-          await import("@/features/account/firebase");
-        if (configured) {
-          await auth().authStateReady();
-          signedIn = !!auth().currentUser;
-        }
+      const { auth, configured } = await import("@/features/account/firebase");
+      if (configured) {
+        await auth().authStateReady();
+        signedIn = !!auth().currentUser;
       }
-      router.push(guest || signedIn ? "/dashboard" : "/signup");
+      router.push(signedIn ? "/dashboard" : "/signup");
     } catch {
       setError(true);
       setBusy(false);

@@ -111,22 +111,11 @@ export function SignIn({ signup = false }: { signup?: boolean }) {
             </form>
           ) : (
             <p className="mb-6">
-              This preview uses a temporary guest profile. Account access
-              requires a connected Firebase project.
+              Account access requires a connected Firebase project. Please try
+              again once it has been configured.
             </p>
           )}
           <p role="status">{status}</p>
-          <Button
-            className="mt-5 w-full"
-            variant={configured ? "outline" : "default"}
-            disabled={busy}
-            onClick={() => {
-              sessionStorage.setItem("twinkle.guest", "yes");
-              router.push("/onboarding");
-            }}
-          >
-            Continue as guest <ArrowRight />
-          </Button>
           <p className="mt-5 text-sm">
             {signup ? "Already have an account?" : "New to Twinkle?"}{" "}
             <Link className="underline" href={signup ? "/login" : "/signup"}>

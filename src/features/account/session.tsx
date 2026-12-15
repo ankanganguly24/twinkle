@@ -8,7 +8,8 @@ import { Onboarding } from "./onboarding";
 import { Studio } from "@/features/studio/studio";
 import { Button } from "@/components/ui/button";
 import type { DashboardScreen } from "@/features/studio/dashboard-state";
-type Session = { uid: string | null; profile: Profile | null };
+import { StudioSkeleton } from "@/features/studio/studio-skeleton";
+type Session = { uid: string; profile: Profile | null };
 export function SessionPage({
   setup = false,
   screen = "home",
@@ -30,19 +31,6 @@ export function SessionPage({
         return;
       }
       setSession(value);
-    }
-    if (sessionStorage.getItem("twinkle.guest") === "yes") {
-      try {
-        const stored = sessionStorage.getItem("twinkle.profile");
-        accept({
-          uid: null,
-          profile: stored ? profileSchema.parse(JSON.parse(stored)) : null,
-        });
-      } catch {
-        sessionStorage.removeItem("twinkle.profile");
-        router.replace("/signup");
-      }
-      return;
     }
     if (!configured) {
       router.replace("/login");
@@ -105,52 +93,42 @@ export function SessionPage({
         {logoutMessage}
       </main>
     );
-  if (!session)
-    return (
-      <p className="wrap py-28" role="status">
-        Opening Twinkle…
-      </p>
-    );
+  if (!session) return <StudioSkeleton setup={setup} />;
   async function finish(profile: Profile) {
     if (!session) throw Error();
-    if (session.uid) await saveProfile(session.uid, profile);
-    else sessionStorage.setItem("twinkle.profile", JSON.stringify(profile));
+    if (auth().currentUser?.uid !== session.uid) throw Error("No active account");
+    await saveProfile(session.uid, profile);
     router.replace("/dashboard");
   }
   async function updateProfile(profile: Profile): Promise<Profile> {
     if (!session?.profile) throw Error("No active profile");
-    if (session.uid) {
-      const user = auth().currentUser;
-      if (user?.uid !== session.uid) throw new Error("No active account");
-      const current = session.profile;
-      const changedFields = profileSchema
-        .keyof()
-        .options.filter(
-          (field) =>
-            profile[field] !== undefined && profile[field] !== current[field],
-        );
-      if (!changedFields.length) return current;
-      const response = await fetch("/api/auth/me", {
-        method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${await user.getIdToken()}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(
-          Object.fromEntries(
-            changedFields.map((field) => [field, profile[field]]),
-          ),
+    const user = auth().currentUser;
+    if (user?.uid !== session.uid) throw new Error("No active account");
+    const current = session.profile;
+    const changedFields = profileSchema
+      .keyof()
+      .options.filter(
+        (field) =>
+          profile[field] !== undefined && profile[field] !== current[field],
+      );
+    if (!changedFields.length) return current;
+    const response = await fetch("/api/auth/me", {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${await user.getIdToken()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(
+        Object.fromEntries(
+          changedFields.map((field) => [field, profile[field]]),
         ),
-      });
-      if (!response.ok) throw new Error("Unable to update the account profile");
-      const account = accountSchema.parse(await response.json());
-      if (!account.profile) throw new Error("Updated profile is missing");
-      setSession({ uid: account.user.uid, profile: account.profile });
-      return account.profile;
-    }
-    sessionStorage.setItem("twinkle.profile", JSON.stringify(profile));
-    setSession({ ...session, profile });
-    return profile;
+      ),
+    });
+    if (!response.ok) throw new Error("Unable to update the account profile");
+    const account = accountSchema.parse(await response.json());
+    if (!account.profile) throw new Error("Updated profile is missing");
+    setSession({ uid: account.user.uid, profile: account.profile });
+    return account.profile;
   }
   return (
     <>
