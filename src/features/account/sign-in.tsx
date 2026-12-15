@@ -129,9 +129,10 @@ export function SignIn({ signup = false }: { signup?: boolean }) {
       </section>
       <div className="relative hidden md:block">
         <Image
-          src="/alps.png"
+          src="/alps.webp"
           fill
           sizes="50vw"
+          priority
           className="object-cover"
           alt="An alpine valley"
         />

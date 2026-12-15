@@ -104,6 +104,15 @@ test("mobile layout and links", async ({ page }) => {
     if (url === "/") await page.screenshot({ path: "test-results/mobile.png" });
   }
 });
+test("login uses the optimized hero artwork", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/login");
+  const image = page.getByRole("img", { name: "An alpine valley" });
+  await expect(image).toHaveAttribute("src", /alps\.webp/);
+  await expect
+    .poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth))
+    .toBe(720);
+});
 test("invalid quote requests are refused", async ({ request }) => {
   expect(
     (
