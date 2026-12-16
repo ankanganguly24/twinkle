@@ -1,4 +1,5 @@
 import type { Profile } from "../account/profile";
+import { references } from "./references.ts";
 
 type Topic = {
   researchTopic: string;
@@ -135,6 +136,8 @@ export type FilmingSetup = {
   silent: boolean;
   existing: boolean;
   indoors: boolean;
+  ugc: boolean;
+  sleeping: boolean;
 };
 
 export function parseFilmingSetup(
@@ -172,7 +175,7 @@ export function parseFilmingSetup(
     seated: /\b(chair|sitting|seated|sit down|at my desk)\b/.test(text),
     silent:
       format === "Silent vlog" ||
-      /\b(loud|noisy|noise|silent|quiet|no talking|no voice|can.?t speak|cannot speak)\b/.test(
+      /\b(loud|noisy|noise|silent|quiet|sleeping|asleep|bedtime|no talking|no voice|no voiceover|can(?:not|'|’)t (?:talk|speak|record)|cannot (?:talk|speak|record)|do not want to (?:talk|speak)|don't want to (?:talk|speak))\b/.test(
         text,
       ),
     existing:
@@ -180,6 +183,8 @@ export function parseFilmingSetup(
         text,
       ),
     indoors: /\b(indoors|inside|at home|in my room)\b/.test(text),
+    ugc: /\b(?:ugc|user[- ]generated content|product demo|brand content)\b/.test(text),
+    sleeping: /\b(?:sleeping|asleep|bedtime)\b/.test(text),
   };
 }
 
@@ -190,6 +195,48 @@ export function getReelPlan(
   alternate = false,
 ) {
   const topic = topics[niche][index % topics[niche].length];
+  if (setup.ugc) {
+    const referenceId = {
+      Fitness: "starting-activity",
+      Lifestyle: "sleep-habits",
+      Travel: "travel-checklist",
+      Learning: "study-strategies",
+    }[niche];
+    const reference = references.find(item => item.id === referenceId);
+    const subject = niche === "Lifestyle" && setup.sleeping
+      ? "one thing I already use in my bedtime routine"
+      : {
+          Fitness: "one piece of gear I actually use in my workout",
+          Lifestyle: "one everyday item I use in my routine",
+          Travel: "one travel essential I pack and use",
+          Learning: "one study tool I actually use",
+        }[niche];
+    const title = setup.silent
+      ? `A no-talking UGC demo of ${subject}`
+      : `A personal UGC demo of ${subject}`;
+    const script = setup.silent
+      ? `Opening text: “A little look at ${subject}.” Show how it fits into your routine, then close with: “What would you add to yours?”`
+      : `Show ${subject} in your own routine. Explain what you use it for, then ask viewers what they would add to theirs.`;
+    return {
+      title,
+      researchTopic: `silent ${niche.toLowerCase()} UGC product demo`,
+      script,
+      scriptLabel: setup.silent ? "Words for the screen" : "Words to say",
+      shots: setup.silent
+        ? [
+            "Open on a close-up of the item with a short text hook.",
+            "Show how you personally use it; keep the camera and product in frame.",
+            "Finish with one honest takeaway or a question on screen.",
+          ]
+        : [
+            "Show the item and say why it is part of your routine.",
+            "Demonstrate how you personally use it.",
+            "End with an honest takeaway and invite a response.",
+          ],
+      why: `A UGC-style demonstration shows your own experience in a few clear shots. ${setup.silent ? "It uses on-screen text, so you can film quietly." : "It keeps your personal use at the center."} Avoid claims you cannot support.`,
+      ...(reference ? { source: { title: reference.title, url: reference.url, supports: reference.takeaway } } : {}),
+    };
+  }
   const shots =
     setup.minutes <= 2 && !setup.existing
       ? [

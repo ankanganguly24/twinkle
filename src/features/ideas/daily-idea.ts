@@ -11,7 +11,7 @@ import { filmNowResponseSchema, ideaSearchInputSchema, type YouTubeIdea } from "
 import { relevanceScore } from "./research-relevance";
 import { searchYoutubeShortCandidates } from "./youtube-discovery";
 
-const researchVersion = 1;
+const researchVersion = 2;
 const researchFilters = ideaSearchInputSchema.parse({ days: "90", minViews: "0" });
 
 export async function getDailyIdea(uid: string, profile: Profile, setupText: string, readOnly: boolean) {
@@ -19,6 +19,7 @@ export async function getDailyIdea(uid: string, profile: Profile, setupText: str
   const ref = db.collection("dailyIdeas").doc(uid);
   const now = Date.now();
   const lease = randomUUID();
+  const setup = parseFilmingSetup(setupText, profile.format);
   const claim = await db.runTransaction(async (tx) => {
     const data = (await tx.get(ref)).data();
     const cached = filmNowResponseSchema.safeParse(data?.idea);
@@ -28,14 +29,13 @@ export async function getDailyIdea(uid: string, profile: Profile, setupText: str
     if (typeof data?.leaseUntil === "number" && data.leaseUntil > now)
       return { kind: "pending" } as const;
     if (readOnly) return { kind: "empty" } as const;
-    if (typeof data?.retryAfter === "number" && data.retryAfter > now) return { kind: "unsourced" } as const;
+    if (typeof data?.retryAfter === "number" && data.retryAfter > now && !(setup.ugc && setup.silent)) return { kind: "unsourced" } as const;
     const index = typeof data?.index === "number" ? (data.index + 1) % 3 : 0;
     tx.set(ref, { lease, leaseUntil: now + 55_000, index }, { merge: true });
     return { kind: "claimed", index, previousTitle: cached.data?.plan.title } as const;
   });
   if (claim.kind !== "claimed") return claim;
 
-  const setup = parseFilmingSetup(setupText, profile.format);
   const memory = await readCreatorMemory(uid);
   const rejectedTitles = new Set(memory.filter(item => item.kind === "daily" && item.reaction === "skip").map(item => item.title));
   const options = [0, 1, 2].map(offset => {
@@ -53,7 +53,10 @@ export async function getDailyIdea(uid: string, profile: Profile, setupText: str
     for (const option of options.slice(0, 2)) {
       try {
         await consumeIdeaProviderRequest(uid, "youtube");
-        const matches = (await searchYoutubeShortCandidates(option.topic, profile, researchFilters))
+        const query = setup.ugc
+          ? `silent ${profile.niche} UGC demo ${option.topic}`
+          : setup.silent ? `${option.topic} no talking` : option.topic;
+        const matches = (await searchYoutubeShortCandidates(query, profile, researchFilters, option.topic))
           .filter(video => !skipped.has(video.id) && relevanceScore(option.topic, video.title, video.description, true) > 0);
         if (!matches.length) continue;
         selected = option;

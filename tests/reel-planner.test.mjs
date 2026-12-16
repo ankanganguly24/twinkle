@@ -35,6 +35,8 @@ test("adaptation keeps the topic and changes the setup", () => {
     silent: true,
     existing: false,
     indoors: true,
+    ugc: false,
+    sleeping: false,
   });
   const plan = getReelPlan("Travel", 0, setup);
   const adapted = getReelPlan("Travel", 0, setup, true);
@@ -44,6 +46,33 @@ test("adaptation keeps the topic and changes the setup", () => {
   assert.doesNotMatch(adapted.shots.join(" "), /voiceover/);
   assert.equal(plan.scriptLabel, "Words for the screen");
   assert.notEqual(getReelPlan("Travel", 1, setup).title, plan.title);
+});
+
+test("sleeping creators who cannot talk get a quiet, sourced UGC demo", () => {
+  const setup = parseFilmingSetup(
+    "I am sleeping, I cannot talk, I want a UGC idea.",
+    "Talking head",
+  );
+  assert.equal(setup.silent, true);
+  assert.equal(setup.sleeping, true);
+  assert.equal(setup.ugc, true);
+
+  const plan = getReelPlan("Lifestyle", 0, setup);
+  assert.match(plan.title, /no-talking UGC demo.*bedtime routine/i);
+  assert.match(plan.scriptLabel, /screen/i);
+  assert.match(plan.script, /Opening text/);
+  assert.equal(plan.shots.length, 3);
+  assert.match(plan.source.url, /^https:\/\/www\.nhlbi\.nih\.gov\//);
+  assert.doesNotMatch(plan.shots.join(" "), /speak|voiceover|talk to camera/i);
+});
+
+test("every niche has a reviewed source for a silent UGC fallback", () => {
+  const setup = parseFilmingSetup("silent UGC product demo", "Talking head");
+  for (const niche of ["Fitness", "Travel", "Lifestyle", "Learning"]) {
+    const plan = getReelPlan(niche, 0, setup);
+    assert.ok(plan.source?.url.startsWith("https://"), niche);
+    assert.equal(plan.shots.length, 3);
+  }
 });
 
 test("sources are shown only for guidance with a supporting reference", () => {
