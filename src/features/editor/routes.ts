@@ -1,4 +1,5 @@
 import "server-only";
+import { openingHook, planSpeechZooms } from "./speech-effects";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getSessionToken, sameOrigin } from "../account/auth-routes";
@@ -23,6 +24,9 @@ import {
   dictionary,
   kinds,
 } from "./schema";
+import { reviewCommand } from "./auto-edit-schema";
+import { getCaptionPreset } from "./caption-presets";
+import { analysisSchema, setFirstCutActive } from "./first-cut";
 import { samples } from "./stock";
 import { parseSubtitles } from "./subtitles";
 import { runEditorJob, enqueue, exportInfo, accessAssets } from "./jobs";
@@ -273,9 +277,11 @@ export async function editor(
     if (action === "exports" || action === "previews") {
       if (method === "POST") {
         const job = await enqueue(uid, p, input, key(req), action);
-        if (action === "exports" && input?.format === "thumbnail")
+        if (action === "exports" && (input?.format === "thumbnail" ||
+          (process.env.NODE_ENV === "development" && job.firstCutExport)))
           after(() => runEditorJob(job.jobId));
-        return reply(job, 202);
+        const { jobId, exportId, state } = job;
+        return reply({ jobId, exportId, state }, 202);
       }
       return await exportInfo(req, uid, p, item);
     }
@@ -345,8 +351,93 @@ export async function editor(
       if (!req.headers.has("if-match")) fail("If-Match required.", 428);
       if (req.headers.get("if-match") !== '"' + version + '"')
         fail("Stale revision.", 412);
-      if (action === "edit")
-        d = method === "PUT" ? draft.parse(input) : changeEdit(d, input);
+      if (action === "edit") {
+        const command = method === "PATCH" && input && "action" in input ? reviewCommand.parse(input) : null;
+        if (!command) d = method === "PUT" ? draft.parse(input) : changeEdit(d, input);
+        else if (command.action === "applyFirstCut") {
+          const job = await tx.get(db.collection("mediaJobs").doc(command.jobId));
+          if (!job.exists || job.get("uid") !== uid || job.get("projectId") !== p || job.get("operation") !== "auto_edit")
+            return missing();
+          if (job.get("state") !== "succeeded") fail("First cut is still processing.", 409);
+          if (Number(job.get("expiresAt")) <= Date.now()) fail("First cut expired.", 410);
+          const proposal = z.object({ baseVersion: z.int(), edit: draft }).parse(job.get("result"));
+          if (proposal.baseVersion !== version) fail("The timeline changed since this proposal. Generate a new first cut.", 412);
+          d = proposal.edit;
+        } else if (command.action === "setCut") {
+          if (!d.firstCut) fail("There is no first cut to review.", 409);
+          const transcript = await tx.get(project.collection("transcripts").doc(d.firstCut.assetId));
+          if (!transcript.exists || transcript.get("expiresAt") <= Date.now()) fail("Source analysis is no longer available.", 410);
+          d = setFirstCutActive(d, command.cutId, command.active, analysisSchema.parse(transcript.data()));
+        } else if (command.action === "setBroll") {
+          const existing = d.elements.find(effect => effect.id === "auto-broll" && effect.kind === "b-roll");
+          if (!command.assetId) {
+            if (!existing) fail("Choose a cutaway first.", 409);
+            existing.enabled = command.enabled;
+          } else {
+            const slot = d.firstCut?.brollSlot;
+            if (!slot) fail("This cut has no suggested cutaway.", 409);
+            const entry = await tx.get(db.collection("accounts").doc(uid).collection("library").doc(command.assetId));
+            if (!entry.exists) return missing();
+            const registered = registration.safeParse(entry.data());
+            if (!registered.success || registered.data.assetId !== command.assetId ||
+                command.assetId === d.firstCut?.assetId) fail("Choose a different video from your cleared library.");
+            const source = await tx.get(mediaRef(command.assetId));
+            if (!source.exists) return missing();
+            const media = readMedia(source.data());
+            if (!registered.success || media.uid !== uid || media.projectId !== registered.data.projectId)
+              return missing();
+            if (media.expiresAt <= Date.now()) fail("Cutaway expired.", 410);
+            if (!media.durationMs || media.state !== "ready" || !media.type.startsWith("video/"))
+              fail("Cutaway is not ready.", 409);
+            d.elements = d.elements.filter(effect => effect.id !== "auto-broll");
+            d.elements.push({ id: "auto-broll", kind: "b-roll", assetId: command.assetId,
+              startMs: slot.startMs, endMs: Math.min(slot.endMs, slot.startMs + media.durationMs), enabled: command.enabled });
+          }
+        } else if (command.action === "autoZoom") {
+          const zooms = command.enabled ? planSpeechZooms(d, command.preset) : [];
+          if (command.enabled && !zooms.length) fail("No timed speech long enough for a zoom was found.", 409);
+          d.elements = d.elements.filter(effect => effect.id !== "auto-zoom" && !effect.id.startsWith("speech-zoom-"));
+          d.elements.push(...zooms);
+        } else if (command.action === "hookTitle") {
+          d.elements = d.elements.filter(effect => effect.id !== "opening-hook");
+          if (command.enabled) {
+            const text = command.text ?? openingHook(d);
+            const endMs = Math.min(duration(d), 3000);
+            if (!text || !endMs) fail("Add a clip and generate captions to suggest an opening title.", 409);
+            d.elements.push({ id: "opening-hook", kind: "title", startMs: 0, endMs, text, style: { bold: true, position: "top" } });
+          }
+        } else if (command.action === "captionStyle") {
+          if (!d.tracks.length) fail("Generate or import captions first.", 409);
+          const settings = getCaptionPreset(command.preset).settings;
+          for (const track of d.tracks) {
+            track.style = { ...track.style, ...settings, preset: command.preset };
+            for (const cue of track.cues) cue.style = { ...cue.style, ...settings, preset: command.preset };
+          }
+        } else if (command.action === "captionMode") {
+          if (!d.tracks.length) fail("Generate or import captions first.", 409);
+          for (const track of d.tracks) {
+            track.style = { ...track.style, mode: command.mode, ...(command.animation ? { animation: command.animation } : {}) };
+            for (const cue of track.cues) cue.style = {
+              ...cue.style,
+              mode: command.mode,
+              ...(command.animation ? { animation: command.animation } : {}),
+            };
+          }
+        } else if (command.action === "setZoom") {
+          const zoom = d.elements.find(effect => effect.id === "auto-zoom" && effect.kind === "zoom");
+          if (!zoom) fail("This cut has no suggested zoom.", 409);
+          zoom.enabled = command.enabled;
+        } else if (command.action === "setCaptionPosition") {
+          if (!d.tracks.length) fail("There are no captions to move.", 409);
+          for (const t of d.tracks) {
+            t.style = { ...t.style, position: command.position };
+            for (const cue of t.cues)
+              if (cue.style?.position) cue.style = { ...cue.style, position: command.position };
+          }
+        } else {
+          d.mix.removeMusic = true;
+        }
+      }
       if (action === "mix") d.mix = { ...d.mix, ...mix.parse(input) };
       if (action === "thumbnail") d.thumbnail = thumbnail.parse(input);
       if (action === "captions") {

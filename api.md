@@ -26,6 +26,11 @@ List folders ordered by display order. Returns 200 with folders.
 
 ### POST · Saved projects
 
+### `POST /api/account/check-ins`
+
+Records one check-in per calendar day for the authenticated account and returns `{ currentStreak, bestStreak, lastCheckIn, checkInDates, timeZone }`. Requires a Firebase bearer token or session, same origin, and JSON with `timeZone` (for example, `"Asia/Kolkata"`). The server determines the date and keeps the account’s first time zone across devices. Repeated or concurrent calls on the same day return the same count. The response includes up to 90 recent dates. Browser-only history is excluded because it has no account owner. Returns `400` for invalid input, `401` for missing authentication, `403` for a foreign origin, `413` for an oversized body, `415` for a non-JSON body, and `502` or `503` if the service is unavailable.
+
+
 #### `POST /api/projects`
 
 Create a draft with title, optional brief and optional folderId. Supply a 16–128 character alphanumeric, underscore or hyphen Idempotency-Key. Returns 201 with the project and ETag. Matching retries return the existing project.
@@ -122,6 +127,8 @@ Import a rights-confirmed file from an exact HTTPS host in MEDIA_IMPORT_HOSTS. S
 
 Send `assetId` and `operation`. For `inspect_media` this returns the existing owned job ID and schedules pending inspection when FFPROBE_PATH is configured. For `transcribe`, `generate_captions`, `suggest_cuts` or `clean_audio`, supply an Idempotency-Key and optionally a revisionId and options. These operations work on the source clip. Caption and cut proposals require its transcript and return 409 if missing. Options include style, emphasis, emoji, noiseReduction (0–1) and normalize. Returns 202 with jobId and exportId for new operations. Transcription and caption generation also start the queued worker after the response. Read results through the export detail route. Review the proposed track before applying it with PUT. Missing runtime configuration returns 503, invalid fields 400, missing sources 404, unavailable sources 409 or 410 and rate limits 429.
 
+For a first cut, send `{"operation":"auto_edit","assetId":"…","autoEdit":{"templateId":"fast-fitness-tip","templateVersion":1,"baseVersion":0,"allowAI":false}}` with an `Idempotency-Key`. The ready source must belong to this project and be at most 90 seconds and 256 MiB. If `allowAI` is true, the planner may receive short transcript excerpts. The worker reuses or checkpoints local source analysis and stores a proposal without changing the selected revision. Poll GET export detail by the returned job ID for `result.edit` and `result.baseVersion`. The export listing marks these jobs with `stage: "first-cut"`. An outdated base version returns 412. Existing retry and cancellation APIs apply.
+
 #### `POST /api/projects/{projectId}/jobs/{jobId}/cancel`
 
 Cancel a queued or running owned job. Returns 200 with the job state.
@@ -166,11 +173,15 @@ Revoke an owned pairing grant and schedule cleanup of a pending upload. Returns 
 
 #### `GET /api/ideas/search`
 
-Search YouTube for popular, embeddable short videos published in the last 30 days. Requires a verified Firebase bearer token or API session and an onboarded profile. The optional `q` is at most 120 characters on one line. Unknown or repeated parameters are rejected. The owner's saved niche and keyword go to YouTube. With both provider keys present and AI quota available, Twinkle sends the niche, query and bounded public video metadata to paid Perplexity Decider V1.2. It asks one choice question and orders candidates by the returned probabilities. Profile notes and account identifiers are excluded.
+Research embeddable YouTube videos under four minutes. Requires a verified Firebase bearer token or API session and an onboarded profile. Accepts one optional `q` (up to 300 characters, single line), `days` (7, 30 or 90, default 30), `region` (global, IN, US, GB, CA or AU, default global), and `minViews` (0, 1000, 10000 or 100000, default 1000). YouTube receives the search and preferred language. The saved niche is used when the search is blank.
 
-Returns `200` with `youtubeAvailable`, `ranking` (`perplexity` or `youtube`), and `youtube` (up to ten results, best match first). When AI is unavailable or quota is exhausted, the results retain YouTube's view order. Without `YOUTUBE_API_KEY`, the list is empty and `youtubeAvailable` is false. A result includes ID, title, description, channel, publish date, thumbnail and the YouTube watch link. YouTube's duration filter includes videos under four minutes. Provider searches are limited to 10 per owner and 70 globally per UTC day. Ranking also uses the shared OpenRouter quota.
+Returns `200` with `youtubeAvailable`, `ranking` (`perplexity` or `youtube`), and up to ten results with title, description, channel, publish date, thumbnail, canonical watch link, views and available likes and comments. Twinkle filters titles and short descriptions against the original topic before requesting public statistics. Topic coverage and title matches determine eligibility. Public playback status and YouTube’s child-directed designation are checked before ranking. Views per day and engagement help order eligible results. Perplexity can rerank only that shortlist using the original brief and creator feedback. Skipped videos are excluded. If the first search yields no matches, Twinkle can try a shorter retrieval query under the same relevance check and quotas. An empty shortlist returns 200 with an explanatory message. Without a YouTube key the list is empty, `youtubeAvailable` is false, and `message` describes search availability. YouTube searches allow 10 per owner and 70 globally per UTC day, and ranking draws from the shared OpenRouter quota.
 
 `400` means an invalid or repeated query parameter, `401` means a missing or invalid session, `409` means onboarding is incomplete, `429` means a provider limit was reached, and `502` or `503` indicate provider or server configuration failure.
+
+### `GET /api/ideas/feedback`
+
+Returns the caller’s recent idea and reference feedback in `{ items }`, most recent first. Each item contains `kind`, `id`, `title`, `reaction`, optional `reason`, and UTC `at`. Requires a verified Firebase session and an onboarded profile. Unauthenticated requests return `401`, incomplete profiles return `409`, and storage errors return `503`.
 
 ### `GET /api/auth/me`
 
@@ -188,13 +199,15 @@ Returns the signed-in user's identity and profile. Send the session cookie from 
 
 Create or adapt one idea for the signed-in creator. Requires a verified Firebase bearer token or API session and a same-origin request. The server reads the caller's profile through the Firebase owner rule. Send JSON with `setup` (up to 500 characters), optional `action` (`new` or `adapt`, default `new`), `index` (0–2, default 0), `alternate` (default false, selects the alternative local filming treatment), `useAI` (default false), and `currentIdea` for `adapt` (`title`, `script` and 1–4 `shots`). Returns `200` with `{ "plan": { "title", "script", "shots", "why", "source?" }, "poweredByAI": boolean, "message?": string }`.
 
-When `useAI` is true, Twinkle requires `OPENROUTER_API_KEY` and sends only the creator's niche, format, language and parsed filming constraints to OpenRouter. An adaptation also sends the current idea. It uses `openai/gpt-4.1-mini`, caps completion length and allows at most 10 AI requests per owner per UTC day and 40 globally per day. The raw setup note and optional profile notes stay in Twinkle. If AI is unconfigured, the provider fails, or the rate counter store is unavailable, the route returns the local plan with `poweredByAI: false`. `400` means invalid input, `401` means an invalid session, `403` means a disallowed origin, `409` means onboarding is incomplete, `413` means the body exceeds 8 KiB, `415` means JSON content type is missing, `429` means a provider limit was reached and `502` or `503` indicate an account service or server configuration failure.
+Send `{ "action": "daily", "setup": "…" }` to create or retrieve the owner's recommendation. The first completed recommendation is reused for 24 hours across reloads and devices. The plan contains `title`, `script`, `shots`, `why`, and, when returned by the idea generator, separate `hook` and `payoff` strings. The response also returns `nextIdeaAt` (UTC ISO timestamp), `mode` (spoken, quiet or existing), and up to three relevant `evidence` YouTube references. Send `readOnly: true` with the daily action to retrieve an existing recommendation without generating one. This returns `204` if none is available. Concurrent generation returns `202` with `{ "pending": true }` until the active request completes.
 
-#### `POST /api/ideas/inspiration`
+Daily generation researches up to two focused topics using the creator's language, filters out irrelevant or skipped videos and selects up to one result per channel. OpenRouter drafts against that evidence and the creator profile, structured filming constraints, previous idea title and recent feedback. If the draft drifts from the researched topic, Twinkle uses the sourced local draft for that same topic. A reviewed guide can also serve as a source. With neither qualified video evidence nor a reviewed guide, the request returns 422 and does not start the 24-hour cycle. A short retry cooldown avoids repeating the same provider searches immediately. Older unsupported recommendations are ignored. The setup note is parsed before provider calls.
 
-Create an original idea from a public YouTube Shorts or Instagram Reel link and the creator's own notes. Requires a verified Firebase bearer token or API session, same-origin request, onboarding and explicit `consent: true`. Send `{ "sourceUrl": "https://www.youtube.com/shorts/…", "creatorNotes": "…", "consent": true }`. YouTube links may use `/shorts/{id}` or `/watch?v={id}`. Instagram paths must be `/reel/{id}`. Notes must be 10–1,000 characters. Returns `200` with canonical `sourceUrl`, `platform`, `analysis` (hook, structure, original angle, title, script and shots), `poweredByAI` (boolean), and `inspectedVideo: false`.
+When `useAI` is true, Twinkle requires `OPENROUTER_API_KEY` and sends only the creator's niche, format, language and parsed filming constraints to OpenRouter. An adaptation also sends the current idea. It uses `openai/gpt-4.1-mini`, caps completion length and allows at most 10 AI requests per owner per UTC day and 40 globally per day. In new and adapt mode, the raw setup note and optional profile notes stay in Twinkle. If AI is unconfigured, the provider fails, or the rate counter store is unavailable, the route returns the local plan with `poweredByAI: false`. `400` means invalid input, `401` means an invalid session, `403` means a disallowed origin, `409` means onboarding is incomplete, `413` means the body exceeds 8 KiB, `415` means JSON content type is missing, `429` means a provider limit was reached and `502` or `503` indicate an account service or server configuration failure.
 
-Twinkle does not fetch or download the linked video. With consent, it sends the creator's notes and profile niche, format and language to OpenRouter; it does not send the source URL. OpenRouter is optional and uses paid GPT-4.1 Mini for drafting. The same 10-per-owner and 40-global daily AI limits apply. If AI is unavailable, runs out of quota, or returns an invalid response, Twinkle returns an editable local brief with `poweredByAI: false`. `400` means invalid input or unsupported URL, `401` means an invalid session, `403` means a disallowed origin, `409` means onboarding is incomplete, `413` means the body exceeds 8 KiB, and `415` means JSON content type is missing. Account services may also return `429`, `502` or `503`.
+### `POST /api/ideas/feedback`
+
+Records a signal for the signed-in creator. Requires Firebase authentication, an onboarded profile, and a same-origin JSON request. Send `kind` (`daily` or `youtube`), `id` (the daily idea’s ISO `nextIdeaAt` or an 11-character YouTube ID), `reaction` (`love`, `skip`, or `used`), optional `reason` (`Topic`, `Hook`, `Format`, or `Audience fit`), and `title` for YouTube only. Twinkle reads the daily title from the owner’s saved recommendation. A new love or skip replaces the prior rating on that item, with use tracked separately. Returns `200` with `{ items }`. Storage keeps up to 60 recent signals per creator. Invalid fields return `400`, missing authentication `401`, foreign origin `403`, a missing daily idea `404`, incomplete onboarding `409`, large bodies `413`, non-JSON bodies `415`, and storage errors `503`.
 
 ### `POST /api/auth/sign-in`
 
@@ -225,6 +238,12 @@ Updates the signed-in user's existing creator profile. Send a same-origin reques
 Send at least one of `name`, `niche`, `format`, `language`, `experience` or `audience`. A patch like `{ "audience": "New gym members" }` changes only the supplied field. Use an empty string to clear `experience` or `audience`. The API validates the same field limits and choices as onboarding.
 
 `200 OK` returns the same `{ user, profile }` shape as GET, with the updated profile. `400` means invalid fields or an empty patch, `401` means the session is missing or denied, `403` means a disallowed origin, and `404` means the user needs to finish onboarding. `413` means the declared body size exceeds the limit and `415` means a JSON content type is required. `429` indicates throttling, and `502` or `503` indicate a provider or configuration failure.
+
+## DELETE
+
+### `DELETE /api/ideas/feedback`
+
+Clears the signed-in owner’s idea and reference feedback. Requires an onboarded Firebase session and a same-origin request. Returns `204`, including when memory is already empty. Errors include `401`, `403`, `409`, and `503`.
 
 ## Editor and exports
 
@@ -331,6 +350,10 @@ Create a kit using verified brand asset references. Send name and optional logos
 #### `PATCH /api/projects/{projectId}/edit`
 
 Apply validated operations to trim, split, combine or reorder takes, restore a cut, or add or move an element. Send operations with op. add and restore take clip and optional index. trim takes id and source bounds. split takes id, atMs and newId. combine joins the next contiguous range of the same asset. move takes id and index. remove and removeElement take id. element upserts an element with id, kind, startMs, endMs and text or assetId. moveElement takes id, bounds and optional x/y. frame takes framing. Crop uses normalized x, y, width and height.
+
+For first-cut review, send one command with the current `If-Match`: `{ "action": "applyFirstCut", "jobId": "…" }`, `{ "action": "setCut", "cutId": "cut-1", "active": true }` (restore the source range), `{ "action": "setZoom", "enabled": true }`, `{ "action": "setBroll", "assetId": "…", "enabled": true }` (an optional rights-confirmed library video for a suggested cutaway slot; omit the asset ID to toggle the current cutaway), `{ "action": "setCaptionPosition", "position": "top" }`, or `{ "action": "removeMusic" }`. Success returns the new saved edit and ETag. The server loads the stored proposal; an unready job returns 409, wrong owner or project 404, expired inputs 410, and a stale proposal or edit 412. Restoring a cut recalculates downstream timings. Reapplying a cut across a manually changed caption may require reconciliation (409).
+
+To generate or clear transcript-based zooms, send `{ "action": "autoZoom", "enabled": true, "preset": "punch" }`. Zoom presets are `subtle`, `punch`, `rhythmic`, `cinematic` and `dynamic`; `punch` is the default. To apply a caption template across the saved tracks, send `{ "action": "captionStyle", "preset": "karaoke" }`. Presets are `clean`, `punchy`, `paper`, `karaoke`, `editorial` and `headline`. To set caption word behavior and entrance motion, send `{ "action": "captionMode", "mode": "highlight", "animation": "pop" }`. Modes are `line`, `word` or `highlight`; animations are `none`, `fade` or `pop`. Cues without word timestamps display as full lines. To save an opening title, send `{ "action": "hookTitle", "enabled": true, "text": "…" }`. Omit `text` to suggest wording from the opening captions, or send `enabled: false` to remove the title. Title text is limited to 90 characters. These commands require a matching revision and return the saved edit and ETag. Missing speech, clips or tracks can return 409. The browser no longer offers cutaway creation.
 
 #### `PATCH /api/projects/{projectId}/captions/{trackId}`
 

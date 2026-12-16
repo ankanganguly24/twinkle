@@ -1,9 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { FirstCutPanel, previewEditSchema, type PreviewEdit } from "./first-cut-panel";
+import { FirstCutPreview, type PreviewAudio } from "./first-cut-preview";
+import { captionModes, type CaptionMode } from "@/features/editor/caption-display";
+import { captionPresets } from "@/features/editor/caption-presets";
 import type { MediaAsset } from "@/features/media/media-client";
 import {
   EditorRequestError,
@@ -33,11 +38,33 @@ import {
 const captionCue = z.object({ id: z.string(), text: z.string(), startMs: z.number(), endMs: z.number() });
 const captionTrack = z.object({ language: z.string(), cues: z.array(captionCue.passthrough()), style: z.record(z.string(), z.unknown()).optional() });
 const timelineClips = z.array(z.object({ id: z.string(), assetId: z.string(), startMs: z.number(), endMs: z.number() }));
+const zoomPresetSchema = z.enum(["subtle", "punch", "rhythmic", "cinematic", "dynamic"]);
+const mixSettingsSchema = z.object({ noiseReduction: z.number().optional() }).passthrough();
+const transcriptWords = z.object({ words: z.array(z.object({ text: z.string(), startMs: z.number(), endMs: z.number() })) });
+function soundtrackMood(text: string): "uplifting" | "calm" | "reflective" {
+  const lower = text.toLowerCase();
+  if (/\b(proud|achieved|win|success|excited|happy|joy|confident|celebrate)\b/.test(lower)) return "uplifting";
+  if (/\b(stress|anxious|overwhelmed|tired|rest|breathe|calm|slow|peace)\b/.test(lower)) return "calm";
+  return "reflective";
+}
 export type CaptionCue = z.infer<typeof captionCue>;
 type Track = { id?: string; language?: string; cues?: unknown[] };
-type Job = { id: string; state: string; format?: string | null; revisionId?: string; createdAt?: number };
+type Job = { id: string; state: string; format?: string | null; revisionId?: string | null; createdAt?: number; stage?: string; kind?: string };
 
-export function EditorWorkspace({ projectId, assets, tool, onCues, captionStyle }: { projectId: string; assets: MediaAsset[]; tool: string; onCues: (cues: CaptionCue[]) => void; captionStyle: "clean" | "punchy" | "paper" }) {
+async function waitForResult(projectId: string, jobId: string, signal: AbortSignal, label: string) {
+  const deadline = Date.now() + 300_000;
+  while (Date.now() < deadline) {
+    signal.throwIfAborted();
+    const job = await getEditorJob(projectId, jobId);
+    signal.throwIfAborted();
+    if (job.state === "succeeded") return job.result;
+    if (job.state === "failed" || job.state === "canceled") throw new Error(`Couldn’t finish ${label}. Try again.`);
+    await new Promise<void>((resolve) => setTimeout(resolve, 2200));
+  }
+  throw new Error(`${label} is still processing. Check back before trying again.`);
+}
+
+export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, onTool, captionStyle, onCaptionStyle }: { projectId: string; assets: MediaAsset[]; tool: string; onCues: (cues: CaptionCue[]) => void; onPreview: (preview: React.ReactNode) => void; onTool: (tool: string) => void; captionStyle: "clean" | "punchy" | "paper" | "karaoke" | "editorial" | "headline"; onCaptionStyle: (style: typeof captionPresets[number]["id"]) => void }) {
   const [edit, setEdit] = useState<SavedEdit | null>(null);
   const [revisions, setRevisions] = useState<EditorRevision[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -53,6 +80,48 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, captionStyle 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  const [proposal, setProposal] = useState<PreviewEdit | null>(null);
+  const [hookText, setHookText] = useState<string>();
+  const [zoomPreset, setZoomPreset] = useState<"subtle" | "punch" | "rhythmic" | "cinematic" | "dynamic">("punch");
+  const previousCaptionStyle = useRef(captionStyle);
+  const viewed = useMemo(() => proposal ?? previewEditSchema.safeParse(edit?.edit).data, [edit, proposal]);
+  const activeTrack = viewed?.tracks.find(track => track.id.startsWith("auto-")) ?? viewed?.tracks[0];
+  const zooms = viewed?.elements.filter(effect => effect.kind === "zoom" && effect.enabled !== false);
+  const zoomPresetApplied = zooms?.[0]?.style?.preset === `zoom-${zoomPreset}`;
+  const hook = viewed?.elements.find(effect => effect.id === "opening-hook" && effect.enabled !== false);
+  const mixSettings = mixSettingsSchema.parse(edit?.edit.mix ?? {});
+  const videoAssets = assets.filter((asset) => asset.state === "ready" && asset.type.startsWith("video/"));
+  const audioAssets = assets.filter((asset) => asset.state === "ready" && asset.type.startsWith("audio/"));
+  const audioElements = useMemo<PreviewAudio[]>(() => (viewed?.elements ?? []).flatMap((effect) =>
+    (effect.kind === "music" || effect.kind === "effects" || effect.kind === "voice") && effect.enabled !== false && effect.assetId
+      ? [{ id: effect.id, assetId: effect.assetId, startMs: effect.startMs, endMs: effect.endMs, kind: effect.kind }]
+      : [],
+  ), [viewed]);
+  useEffect(() => {
+    const ranges = viewed?.clips;
+    if (!viewed || !ranges?.length) {
+      onPreview(null);
+      return;
+    }
+    const title = viewed.elements.find(effect => effect.id === "opening-hook" && effect.enabled !== false);
+    onPreview(<FirstCutPreview key={`${projectId}-${ranges.map(range => `${range.assetId}:${range.startMs}:${range.endMs}`).join(",")}`}
+      projectId={projectId} ranges={ranges}
+      captions={(activeTrack?.cues ?? []).filter(cue => cue.visible !== false).map(cue => ({
+        ...cue, position: cue.style?.position ?? activeTrack?.style?.position,
+        mode: cue.style?.mode ?? activeTrack?.style?.mode,
+        style: { ...activeTrack?.style, ...cue.style },
+      }))}
+      zooms={viewed.elements.filter(effect => effect.kind === "zoom" && effect.enabled !== false)}
+      audio={audioElements}
+      title={title?.text ? { ...title, text: title.text } : undefined} />);
+  }, [activeTrack, audioElements, onPreview, projectId, viewed]);
+  useEffect(() => () => onPreview(null), [onPreview]);
+
+  useEffect(() => {
+    const storedPreset = captionPresets.find((preset) => preset.id === activeTrack?.style?.preset);
+    if (storedPreset && storedPreset.id !== captionStyle) onCaptionStyle(storedPreset.id);
+  }, [activeTrack?.id, activeTrack?.style?.preset, captionStyle, onCaptionStyle]);
 
   const refresh = useCallback(async () => {
     const [nextEdit, history, exportList, trackList, available] = await Promise.all([
@@ -80,23 +149,10 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, captionStyle 
     onCues(parsed.success ? parsed.data : []);
   }, [captions, onCues]);
 
-  async function waitForResult(jobId: string, signal: AbortSignal, label: string) {
-    const deadline = Date.now() + 300_000;
-    while (Date.now() < deadline) {
-      signal.throwIfAborted();
-      const job = await getEditorJob(projectId, jobId);
-      signal.throwIfAborted();
-      if (job.state === "succeeded") return job.result;
-      if (job.state === "failed" || job.state === "canceled") throw new Error(`Couldn’t finish ${label}. Try again.`);
-      await new Promise<void>((resolve) => setTimeout(resolve, 2200));
-    }
-    throw new Error(`${label} is still processing. Check back before trying again.`);
-  }
-
   async function generateCaptions() {
     if (!edit) return;
     const clips = timelineClips.parse(edit.edit.clips ?? []);
-    const asset = clips.length ? assets.find((item) => item.id === clips[0].assetId) : assets[0];
+    const asset = clips.length ? assets.find((item) => item.id === clips[0].assetId) : videoAssets[0];
     if (!asset?.durationMs) throw new Error("Add a video before generating captions.");
     if (clips.length > 1 || (clips.length === 1 && (clips[0].startMs !== 0 || clips[0].endMs !== asset.durationMs))) {
       throw new Error("Automatic captions currently work on one full clip. To caption this timeline, use a subtitle file.");
@@ -113,24 +169,71 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, captionStyle 
     } catch (reason) {
       if (!(reason instanceof EditorRequestError) || ![404, 410].includes(reason.status)) throw reason;
       const job = await requestEditorJob(projectId, "processing-jobs", { operation: "transcribe", assetId: asset.id });
-      await waitForResult(job.jobId, controller.signal, "speech recognition");
+      await waitForResult(projectId, job.jobId, controller.signal, "speech recognition");
     }
     setMessage("Creating timed subtitles…");
-    const style = captionStyle === "punchy" ? { font: "Manrope", size: 52, bold: true } :
-      captionStyle === "paper" ? { font: "Manrope", size: 40, bold: true } : { font: "Inter", size: 40 };
+    const preset = captionPresets.find((item) => item.id === captionStyle) ?? captionPresets[0];
+    const style = { ...preset.settings, preset: preset.id };
     const job = await requestEditorJob(projectId, "processing-jobs", {
       operation: "generate_captions", assetId: asset.id, options: { style },
     });
-    const result = z.object({ track: captionTrack }).safeParse(await waitForResult(job.jobId, controller.signal, "captions"));
+    const result = z.object({ track: captionTrack }).safeParse(await waitForResult(projectId, job.jobId, controller.signal, "captions"));
     if (!result.success || !result.data.track.cues.length) throw new Error("No speech was found in this clip.");
-    await saveCaptions(projectId, "auto-" + asset.id, revision.etag, result.data.track);
+    await saveCaptions(projectId, "auto-" + asset.id, revision.etag, {
+      ...result.data.track,
+      style: { ...result.data.track.style, ...style },
+    });
+    await refresh();
+    return getEdit(projectId);
+  }
+
+  async function applySpeechEffect(action: "autoZoom" | "hookTitle", enabled: boolean, text?: string, preset = zoomPreset) {
+    if (!edit) return;
+    let basis = edit;
+    if (enabled && !text && !viewed?.tracks.some(track => track.cues.some(cue => cue.words?.length))) {
+      basis = await generateCaptions() ?? edit;
+    } else if (enabled && text && !viewed?.clips.length && videoAssets[0]?.durationMs) {
+      const asset = videoAssets[0];
+      basis = await patchEdit(projectId, edit.etag, { operations: [
+        { op: "add", clip: { id: crypto.randomUUID(), assetId: asset.id, startMs: 0, endMs: asset.durationMs } },
+      ] });
+    }
+    await patchEdit(projectId, basis.etag, { action, enabled, ...(text ? { text } : {}), ...(action === "autoZoom" ? { preset } : {}) });
     await refresh();
   }
+
+  function saveCaptionMode(mode: CaptionMode, animation?: "none" | "fade" | "pop") {
+    if (!edit) return;
+    void run(async () => {
+      await patchEdit(projectId, edit.etag, { action: "captionMode", mode, ...(animation ? { animation } : {}) });
+      await refresh();
+    }, "Caption motion saved.");
+  }
+
+  useEffect(() => {
+    if (previousCaptionStyle.current === captionStyle) return;
+    previousCaptionStyle.current = captionStyle;
+    if (!edit || !activeTrack) return;
+    let current = true;
+    void (async () => {
+      setBusy(true); setError(""); setMessage("");
+      try {
+        await patchEdit(projectId, edit.etag, { action: "captionStyle", preset: captionStyle });
+        await refresh();
+        if (current) setMessage("Caption template applied to the timeline and export.");
+      } catch (reason) {
+        if (current) setError(reason instanceof Error ? reason.message : "Couldn’t apply this caption template.");
+      } finally {
+        if (current) setBusy(false);
+      }
+    })();
+    return () => { current = false; };
+  }, [activeTrack, captionStyle, edit, projectId, refresh]);
 
   async function generateThumbnail() {
     if (!edit) return;
     const clips = timelineClips.parse(edit.edit.clips ?? []);
-    const asset = assets[0];
+    const asset = videoAssets[0];
     if (!clips.length && !asset?.durationMs) throw new Error("Add a video before generating a thumbnail.");
     const revision = clips.length ? edit : await patchEdit(projectId, edit.etag, {
       operations: [{ op: "add", clip: { id: crypto.randomUUID(), assetId: asset.id, startMs: 0, endMs: asset.durationMs } }],
@@ -141,8 +244,72 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, captionStyle 
     jobAbort.current = controller;
     setMessage("Creating a thumbnail from the opening frame…");
     const job = await requestEditorJob(projectId, "exports", { revisionId: updated.revisionId, format: "thumbnail", resolution: "720p" });
-    await waitForResult(job.jobId, controller.signal, "thumbnail");
+    await waitForResult(projectId, job.jobId, controller.signal, "thumbnail");
     await refresh();
+  }
+
+  async function matchSoundtrack() {
+    if (!edit) return;
+    if (!audioAssets.length) throw new Error("Upload a licensed MP3 or WAV from Media first.");
+    const clip = timelineClips.parse(edit.edit.clips ?? [])[0];
+    if (!clip) throw new Error("Add a video clip to the timeline first.");
+    let spoken = (activeTrack?.cues ?? []).map((cue) => String((cue as { text?: string }).text ?? "")).join(" ");
+    try {
+      const parsed = transcriptWords.safeParse(await getTranscript(projectId, clip.assetId));
+      if (parsed.success) spoken = parsed.data.words.map((word) => word.text).join(" ");
+    } catch { /* Existing caption text is a local fallback. */ }
+    const mood = soundtrackMood(spoken);
+    const matching = audioAssets.find((asset) => asset.name.toLowerCase().includes(mood))
+      ?? audioAssets.find((asset) => /music|bed|soundtrack|background/i.test(asset.name))
+      ?? audioAssets[0];
+    const length = (edit.edit.clips as { startMs: number; endMs: number }[]).reduce((sum, item) => sum + item.endMs - item.startMs, 0);
+    await patchEdit(projectId, edit.etag, { operations: [
+      ...previewEditSchema.parse(edit.edit).elements.filter((element) => element.kind === "music").map((element) => ({ op: "removeElement" as const, id: element.id })),
+      { op: "element" as const, element: { id: crypto.randomUUID(), kind: "music" as const, assetId: matching.id, startMs: 0, endMs: length } },
+    ] });
+    const refreshed = await getEdit(projectId);
+    await updateMix(projectId, refreshed.etag, { music: 0.18, ducking: true });
+    await refresh();
+    setMessage(`Added ${matching.name} at a gentle level with voice ducking. Mood match: ${mood}.`);
+  }
+
+  async function addAutomaticEffects() {
+    if (!edit) return;
+    const effectTracks = audioAssets.filter((asset) => /whoosh|click|pop|impact|sfx|effect/i.test(asset.name));
+    if (!effectTracks.length) throw new Error("Upload effects named whoosh, click, pop or impact in Media first.");
+    const clip = timelineClips.parse(edit.edit.clips ?? [])[0];
+    if (!clip) throw new Error("Add a video clip to the timeline first.");
+    const parsed = transcriptWords.safeParse(await getTranscript(projectId, clip.assetId));
+    if (!parsed.success) throw new Error("Generate captions first so effects can follow the spoken moments.");
+    const words = parsed.data.words;
+    const cues = words.filter((word) => /\b(wow|look|watch|first|big|new|here|important|amazing)\b/i.test(word.text)).slice(0, 8);
+    if (!cues.length) throw new Error("No clear emphasis words were found. Add effects manually from your timeline audio library.");
+    const kindFor = (word: string) => /\b(wow|amazing|big)\b/i.test(word) ? "impact" : /\b(look|watch|here)\b/i.test(word) ? "whoosh" : "click";
+    const operations = cues.map((cue) => {
+      const tag = kindFor(cue.text);
+      const asset = effectTracks.find((item) => item.name.toLowerCase().includes(tag)) ?? effectTracks[0];
+      const startMs = Math.max(0, cue.startMs - clip.startMs);
+      return { op: "element" as const, element: { id: crypto.randomUUID(), kind: "effects" as const, assetId: asset.id, startMs, endMs: Math.min(startMs + 1200, cue.endMs - clip.startMs + 1600) } };
+    });
+    const bounded = operations.filter((operation) => operation.element.endMs > operation.element.startMs && operation.element.endMs <= clip.endMs - clip.startMs);
+    if (!bounded.length) throw new Error("The detected moments fall outside this timeline clip.");
+    await updateEdit(bounded);
+    setMessage(`Added ${bounded.length} sound effects at transcript emphasis moments. Listen through and adjust before export.`);
+  }
+
+  async function placeAudio(asset: MediaAsset, kind: "music" | "effects") {
+    if (!edit) return;
+    const clipLength = (edit.edit.clips as { startMs: number; endMs: number }[]).reduce((sum, clip) => sum + clip.endMs - clip.startMs, 0);
+    if (!clipLength) throw new Error("Add a video clip to the timeline first.");
+    await updateEdit([{ op: "element", element: {
+      id: crypto.randomUUID(), kind, assetId: asset.id, startMs: 0,
+      endMs: kind === "music" ? clipLength : Math.min(clipLength, 1800),
+    } }]);
+    if (kind === "music") {
+      const updated = await getEdit(projectId);
+      await updateMix(projectId, updated.etag, { music: 0.18, ducking: true });
+      await refresh();
+    }
   }
 
   async function run(action: () => Promise<void>, success?: string) {
@@ -186,16 +353,93 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, captionStyle 
     {error && <p role="alert" className="border border-primary bg-secondary p-3 text-sm">{error}</p>}
     {message && <p role="status" className="border bg-card p-3 text-sm">{message}</p>}
     {edit && <>
+      {tool === "ai" && <>
+        <h3 className="text-xl font-semibold">AI Tools</h3>
+        <div className="grid gap-4 divide-y border bg-background p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+            <p className="font-semibold">AI Captions</p>
+            <Button variant="outline" onClick={() => onTool("captions")}>Open captions</Button>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+            <div><p className="font-semibold">AI Auto Zooms</p><p className="text-sm text-muted-foreground">Punch in on key spoken moments.</p></div>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="text-sm">Zoom style
+                <select className="ml-2 min-h-10 border bg-background px-2" value={zoomPreset} onChange={(event) => {
+                  const parsed = zoomPresetSchema.safeParse(event.target.value);
+                  if (parsed.success) setZoomPreset(parsed.data);
+                }}>
+                  <option value="subtle">Subtle</option><option value="punch">Punch</option><option value="rhythmic">Rhythmic</option><option value="cinematic">Cinematic</option><option value="dynamic">Dynamic</option>
+                </select>
+              </label>
+              <Button variant="outline" disabled={busy || !!proposal} onClick={() => void run(
+                () => applySpeechEffect("autoZoom", !zooms?.length || !zoomPresetApplied, undefined, zoomPreset),
+                !zooms?.length || !zoomPresetApplied ? "Auto zooms applied to your timeline." : "Auto zooms removed.",
+              )}>{zooms?.length ? zoomPresetApplied ? "Remove auto zooms" : "Apply this zoom style" : "Apply auto zooms"}</Button>
+            </div>
+          </div>
+          <div className="grid gap-3 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="font-semibold">AI Hook Title</p>
+              <Button variant="outline" disabled={busy || !!proposal} onClick={() => void run(async () => {
+                await applySpeechEffect("hookTitle", true);
+                setHookText(undefined);
+              }, "Opening title saved.")}>Suggest title</Button>
+            </div>
+            <label className="grid gap-1 text-sm">Opening title
+              <Input value={hookText ?? hook?.text ?? ""} maxLength={90}
+                onChange={event => setHookText(event.target.value)} />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={busy || !!proposal || !(hookText ?? hook?.text)?.trim()}
+                onClick={() => void run(() => applySpeechEffect("hookTitle", true, (hookText ?? hook?.text)?.trim()), "Opening title saved.")}>Save title</Button>
+              {hook && <Button size="sm" variant="ghost" disabled={busy || !!proposal} onClick={() => void run(async () => {
+                await applySpeechEffect("hookTitle", false);
+                setHookText(undefined);
+              }, "Opening title removed.")}>Remove title</Button>}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><p className="font-semibold">Clean up speech</p><p className="text-sm text-muted-foreground">Reduce steady background noise and balance voice level.</p></div>
+            <Switch aria-label="Clean up speech" checked={Number(mixSettings.noiseReduction ?? 0) > 0}
+              disabled={busy || !!proposal || !edit.revisionId}
+              onCheckedChange={(checked) => void run(async () => {
+                await updateMix(projectId, edit.etag, { noiseReduction: checked ? 0.5 : 0, normalize: checked });
+                await refresh();
+              }, checked ? "Speech cleanup is on for the next preview and export." : "Speech cleanup is off.")} />
+          </div>
+        </div>
+        <FirstCutPanel projectId={projectId} edit={edit} assets={assets} jobs={jobs} refresh={refresh} onProposal={setProposal} />
+      </>}
       <div hidden={tool !== "cut"} className="grid gap-4 [&[hidden]]:hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">Timeline · {(edit.edit.clips as unknown[]).length} clips</h3><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy || !edit.revisionId || !assets.some((asset) => asset.state === "ready" && asset.type.startsWith("video/"))} onClick={() => void run(async () => { const asset = assets.find((item) => item.state === "ready" && item.type.startsWith("video/")); if (!asset) return; await requestEditorJob(projectId, "processing-jobs", { operation: "suggest_cuts", assetId: asset.id, revisionId: edit.revisionId }); setJobs((await listEditorJobs(projectId)).exports as Job[]); }, "Cut suggestions queued. Transcribe this source first.")}>Suggest cuts</Button></div><Button size="sm" variant="outline" disabled={busy} onClick={() => void run(async () => { setEdit(await replaceEdit(projectId, edit.etag, edit.edit)); await refresh(); }, "Complete draft saved.")}>Save full draft</Button></div><label className="flex items-center gap-2 text-sm">Frame <select className="min-h-10 border bg-background px-2" value={String((edit.edit.framing as { ratio?: string } | undefined)?.ratio ?? "9:16")} onChange={(event) => void run(() => updateEdit([{ op: "frame", framing: { ratio: event.target.value, mode: "fit", safeArea: true } }]), "Frame updated.")}><option>9:16</option><option>4:5</option><option>1:1</option><option>16:9</option></select></label></div>
-        {assets.filter((asset) => asset.state === "ready" && asset.type.startsWith("video/")).length === 0 && <p className="text-sm text-muted-foreground">Add a ready video from Media to start your timeline.</p>}
-        {assets.filter((asset) => asset.state === "ready" && asset.type.startsWith("video/")).map((asset) => <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3" key={asset.id}><span className="text-sm">{asset.name} · {Math.round((asset.durationMs ?? 0) / 1000)} sec</span><Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => addAsset(asset), "Clip added to timeline.")}>Add clip</Button></div>)}
+        <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">Timeline · {(edit.edit.clips as unknown[]).length} clips</h3><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy || !edit.revisionId || !videoAssets.length} onClick={() => void run(async () => { const asset = videoAssets[0]; if (!asset) return; await requestEditorJob(projectId, "processing-jobs", { operation: "suggest_cuts", assetId: asset.id, revisionId: edit.revisionId }); setJobs((await listEditorJobs(projectId)).exports as Job[]); }, "Cut suggestions queued. Transcribe this source first.")}>Suggest cuts</Button></div><Button size="sm" variant="outline" disabled={busy} onClick={() => void run(async () => { setEdit(await replaceEdit(projectId, edit.etag, edit.edit)); await refresh(); }, "Complete draft saved.")}>Save full draft</Button></div><label className="flex items-center gap-2 text-sm">Frame <select className="min-h-10 border bg-background px-2" value={String((edit.edit.framing as { ratio?: string } | undefined)?.ratio ?? "9:16")} onChange={(event) => void run(() => updateEdit([{ op: "frame", framing: { ratio: event.target.value, mode: "fit", safeArea: true } }]), "Frame updated.")}><option>9:16</option><option>4:5</option><option>1:1</option><option>16:9</option></select></label></div>
+        {!videoAssets.length && <p className="text-sm text-muted-foreground">Add a ready video from Media to start your timeline.</p>}
+        {videoAssets.map((asset) => <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3" key={asset.id}><span className="text-sm">{asset.name} · {Math.round((asset.durationMs ?? 0) / 1000)} sec</span><Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => addAsset(asset), "Clip added to timeline.")}>Add clip</Button></div>)}
         {(edit.edit.clips as { id: string; assetId: string; startMs: number; endMs: number }[]).map((clip, index) => <div key={clip.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"><span className="text-sm">{index + 1}. {assets.find((asset) => asset.id === clip.assetId)?.name ?? clip.assetId} · {Math.round((clip.endMs - clip.startMs) / 1000)} sec</span><Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => updateEdit([{ op: "remove", id: clip.id }]), "Clip removed.")}>Remove</Button></div>)}
       </div>
       <div hidden={tool !== "cut"} className="grid gap-4 [&[hidden]]:hidden"><h3 className="font-semibold">Revisions</h3>{revisions.slice(0, 8).map((revision) => <div key={revision.id} className="flex items-center justify-between gap-3 border-t pt-2 text-sm"><span>Version {revision.version} · {new Date(revision.createdAt).toLocaleString()}</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={busy} onClick={() => void run(async () => { const snapshot = await getRevision(projectId, revision.id); setRevisionDetails(`Version ${snapshot.version} · ${snapshot.revisionId ?? revision.id}`); }, "Revision loaded.")}>Inspect</Button><Button size="sm" variant="outline" disabled={busy || revision.id === edit.revisionId} onClick={() => void run(async () => { await restoreRevision(projectId, revision.id, edit.etag); await refresh(); }, "Revision restored.")}>Restore</Button></div></div>)}{revisionDetails && <p role="status" className="text-xs text-muted-foreground">{revisionDetails}</p>}{!revisions.length && <p className="text-sm text-muted-foreground">Your edit history will appear here.</p>}</div>
       <div hidden={tool !== "captions"} className="space-y-4 border-t pt-4">
-        <Button disabled={busy} onClick={() => void run(generateCaptions, "Captions are ready.")}>Generate captions</Button>
+        <Button disabled={busy} onClick={() => void run(async () => { await generateCaptions(); }, "Captions are ready.")}>Generate captions</Button>
         <p className="text-sm text-muted-foreground">Turn the speech in your video into timed subtitles.</p>
+        <fieldset className="grid gap-2">
+          <legend className="mb-2 text-sm font-semibold">Caption motion</legend>
+          <div className="flex flex-wrap gap-2">
+            {captionModes.map(mode => <Button key={mode} size="sm" variant="outline" disabled={busy || !activeTrack}
+              aria-pressed={(activeTrack?.style?.mode ?? "line") === mode} onClick={() => saveCaptionMode(mode)}>
+              {{ line: "Full line", word: "Word by word", highlight: "Highlight each word" }[mode]}
+            </Button>)}
+          </div>
+          {!activeTrack?.cues.some(cue => cue.words?.length) && <p className="text-xs text-muted-foreground">Generate captions from speech to use word timing.</p>}
+        </fieldset>
+        <fieldset className="grid gap-2 border-t pt-3">
+          <legend className="mb-2 text-sm font-semibold">Entrance motion</legend>
+          <div className="flex flex-wrap gap-2">
+            {(["none", "fade", "pop"] as const).map(animation => <Button key={animation} size="sm" variant="outline" disabled={busy || !activeTrack}
+              aria-pressed={(activeTrack?.style?.animation ?? "none") === animation}
+              onClick={() => saveCaptionMode(captionModes.find(mode => mode === activeTrack?.style?.mode) ?? "line", animation)}>
+              {{ none: "Still", fade: "Soft fade", pop: "Pop" }[animation]}
+            </Button>)}
+          </div>
+        </fieldset>
         <details className="border-t pt-3">
           <summary className="cursor-pointer text-sm font-semibold">I already have subtitles</summary>
           <div className="mt-3 grid gap-3">
@@ -217,7 +461,19 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, captionStyle 
           </div>
         </details>
         {captions.map((track) => { const cue = track.cues?.[0] as { id?: string; text?: string } | undefined; return <div key={track.id} className="grid gap-2 border-t pt-2 text-sm"><div className="flex items-center justify-between"><span>{track.language} · {track.cues?.length ?? 0} cues</span><Button size="sm" variant="ghost" disabled={busy || !edit} onClick={() => void run(async () => { if (edit && track.id) await deleteCaptions(projectId, track.id, edit.etag); await refresh(); }, "Caption track deleted.")}>Delete track</Button></div>{cue?.id && <div className="flex gap-2"><Input aria-label="Edit first caption cue" value={captionDrafts[track.id ?? ""] ?? cue.text ?? ""} onChange={(event) => setCaptionDrafts((current) => ({ ...current, [track.id ?? ""]: event.target.value }))} /><Button size="sm" variant="outline" disabled={busy || !edit} onClick={() => void run(async () => { if (edit && track.id && cue.id) await patchCaptions(projectId, track.id, edit.etag, { operations: [{ op: "update", id: cue.id, changes: { text: captionDrafts[track.id] ?? cue.text } }] }); await refresh(); }, "Caption cue updated.")}>Save cue</Button></div>}</div>; })}</div>
-      <div hidden={tool !== "sound"} className="grid gap-4 [&[hidden]]:hidden"><h3 className="font-semibold">Sound</h3><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy || !edit.revisionId || !assets.some((asset) => asset.state === "ready" && asset.type.startsWith("video/"))} onClick={() => void run(async () => { const asset = assets.find((item) => item.state === "ready" && item.type.startsWith("video/")); if (!asset) return; await requestEditorJob(projectId, "processing-jobs", { operation: "clean_audio", assetId: asset.id, revisionId: edit.revisionId, options: { noiseReduction: 0.5, normalize: true } }); setJobs((await listEditorJobs(projectId)).exports as Job[]); }, "Audio cleanup queued.")}>Clean audio</Button></div><div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Voice level<input type="range" min="0" max="1" step="0.05" value={voiceLevel} onChange={(event) => setVoiceLevel(Number(event.target.value))} /></label><label className="grid gap-1 text-sm">Music level<input type="range" min="0" max="1" step="0.05" value={musicLevel} onChange={(event) => setMusicLevel(Number(event.target.value))} /></label></div><Button variant="outline" className="justify-self-start" disabled={busy} onClick={() => void run(async () => { await updateMix(projectId, edit.etag, { voice: voiceLevel, music: musicLevel }); await refresh(); }, "Sound settings saved.")}>Save sound settings</Button></div>
+      <div hidden={tool !== "sound"} className="grid gap-4 [&[hidden]]:hidden">
+        <h3 className="font-semibold">Sound mix</h3>
+        <p className="text-sm text-muted-foreground">Music suggestions use transcript wording and audio you upload. Sound effects are placed at clear emphasis words. Listen through before export.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" disabled={busy || !edit.revisionId || !audioAssets.length} onClick={() => void run(matchSoundtrack)}>Match a soundtrack</Button>
+          <Button variant="outline" disabled={busy || !edit.revisionId || !audioAssets.length} onClick={() => void run(addAutomaticEffects)}>Add sound effects</Button>
+          <Button variant="outline" onClick={() => onTool("media")}>Upload music / effects</Button>
+        </div>
+        {!audioAssets.length && <p className="text-sm text-muted-foreground">Upload MP3 or WAV music/effects you have permission to use from Media.</p>}
+        {audioAssets.map((asset) => <div key={asset.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-sm"><span>{asset.name} · {asset.durationMs ? `${Math.round(asset.durationMs / 1000)} sec` : "audio"}</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => placeAudio(asset, "music"), "Music added and ducking enabled.")}>Add music</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => placeAudio(asset, "effects"), "Effect added to the start of the timeline.")}>Add effect</Button></div></div>)}
+        <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Voice level<input type="range" min="0" max="1" step="0.05" value={voiceLevel} onChange={(event) => setVoiceLevel(Number(event.target.value))} /></label><label className="grid gap-1 text-sm">Music level<input type="range" min="0" max="1" step="0.05" value={musicLevel} onChange={(event) => setMusicLevel(Number(event.target.value))} /></label></div>
+        <Button variant="outline" className="justify-self-start" disabled={busy} onClick={() => void run(async () => { await updateMix(projectId, edit.etag, { voice: voiceLevel, music: musicLevel, ducking: true }); await refresh(); }, "Sound settings saved with voice ducking.")}>Save sound settings</Button>
+      </div>
       <div hidden={tool !== "export"} className="grid gap-4 [&[hidden]]:hidden"><h3 className="font-semibold">Preview and export</h3><p className="text-sm text-muted-foreground">Add a clip to the timeline before exporting. Check back here for downloads.</p><div className="flex flex-wrap gap-2"><Button disabled={busy || !edit.revisionId} onClick={() => void run(() => queueJob("previews", "mp4"), "Preview queued.")}>Create preview</Button><Button variant="outline" disabled={busy || !edit.revisionId} onClick={() => void run(() => queueJob("exports", "mp4"), "Export queued.")}>Export MP4</Button><Button variant="outline" disabled={busy || !edit.revisionId || !catalog.includes("srt")} onClick={() => void run(() => queueJob("exports", "srt"), "Subtitle export queued.")}>Export SRT</Button><Button variant="outline" disabled={busy} onClick={() => void run(generateThumbnail, "Thumbnail ready to download.")}>Generate a thumbnail</Button></div>{jobs.map((job) => <div key={job.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm"><span>{job.format ?? "Media"} · {job.state}</span><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => void refreshJob(job.id)}>Refresh status</Button>{job.state === "succeeded" && job.format && <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => downloadEditorOutput(projectId, job.id))}>Download</Button>}</div></div>)}</div>
     </>}
   </section>;

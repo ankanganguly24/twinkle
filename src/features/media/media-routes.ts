@@ -165,9 +165,9 @@ export async function handleMedia(
       if (payload?.operation !== "inspect_media") {
         const input = parse(processing, payload);
         const job = await enqueue(uid, project, input, key(request), "process");
-        if (input.operation === "transcribe" || input.operation === "generate_captions")
+        if (["transcribe", "generate_captions", "auto_edit"].includes(input.operation))
           after(() => runEditorJob(job.jobId));
-        return reply(job, 202);
+        return reply({ jobId: job.jobId, exportId: job.exportId, state: job.state }, 202);
       }
       const input = parse(
         z.strictObject({
@@ -267,6 +267,8 @@ export async function handleMedia(
         errorCode: job.errorCode ?? null,
       };
     });
+    if (action === "retry" && process.env.NODE_ENV === "development")
+      after(() => runEditorJob(item));
     return reply(result, action === "retry" ? 202 : 200);
   } catch (error) {
     if (error instanceof z.ZodError)

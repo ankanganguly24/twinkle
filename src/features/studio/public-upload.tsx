@@ -48,7 +48,7 @@ export function PublicUpload({ file }: { file: File }) {
         !capabilitiesResponse.parse(await capability.json()).publicUploads
       ) {
         setStatus(
-          "Public cloud upload is not configured. Your clip stays local.",
+          "Public uploads are temporarily unavailable. Your clip stays on this device.",
         );
         return;
       }
@@ -175,7 +175,7 @@ export function PublicUpload({ file }: { file: File }) {
                 setStatus("");
               }}
             />
-            Allow public upload to UploadThing for seven days. Anyone with the link can save a copy, and links may work briefly after deletion.
+            Allow this clip to be uploaded publicly for seven days. Anyone with the link can save a copy, and links may work briefly after deletion.
           </label>
           {choice === "public" && (
             <Button type="button" onClick={upload} disabled={busy}>

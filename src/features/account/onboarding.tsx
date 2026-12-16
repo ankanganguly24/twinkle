@@ -102,6 +102,24 @@ export function Onboarding({ initial, finish, logout }: Props) {
             })}
           </div>
         )}
+        {last && <fieldset className="mt-8 grid gap-4 border bg-card p-5">
+          <legend className="px-2 font-semibold">Your creator brief</legend>
+          <label className="grid gap-2 text-sm font-semibold">
+            What can you teach or show that comes from your own experience?
+            <textarea className="min-h-20 border bg-background p-3 font-normal" maxLength={240}
+              value={draft.experience ?? ""} onChange={event => setDraft({ ...draft, experience: event.target.value })}
+              placeholder="Topics you know, your point of view, or the voice you want to be known for" />
+          </label>
+          <label className="grid gap-2 text-sm font-semibold">
+            Who do you want to reach, and what should your videos do for them?
+            <textarea className="min-h-20 border bg-background p-3 font-normal" maxLength={240}
+              value={draft.audience ?? ""} onChange={event => setDraft({ ...draft, audience: event.target.value })}
+              placeholder="New gym members who feel out of place. Help them train with confidence." />
+          </label>
+          <p className="text-xs text-muted-foreground">
+            Optional. This helps tailor your daily ideas.
+          </p>
+        </fieldset>}
         <div className="mt-10 flex justify-between">
           <Button
             type="button"

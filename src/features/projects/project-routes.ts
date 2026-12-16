@@ -179,7 +179,7 @@ export async function handleProject(
       });
     const localError =
       providerErrorCode(error) === "9"
-        ? "The Firestore index for saved projects is missing or still building. Retry after the index is ready."
+        ? "Saved projects are temporarily unavailable. Please try again shortly."
         : "Local project storage needs Firebase Admin credentials for the configured Firebase project. Run gcloud auth application-default login or set GOOGLE_APPLICATION_CREDENTIALS.";
     return response(
       {

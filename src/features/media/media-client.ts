@@ -88,12 +88,13 @@ export async function reserveProjectUpload(
   projectId: string,
   file: File,
   visibility: "private" | "public",
+  purpose: "source" | "audio" = "source",
 ) {
   const input = {
     name: file.name,
     size: file.size,
     type: file.type,
-    purpose: "source" as const,
+    purpose,
   };
   return mediaRequest(
     `/api/projects/${encodeURIComponent(projectId)}/uploads`,

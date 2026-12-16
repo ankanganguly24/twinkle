@@ -11,8 +11,8 @@ Phases 1–3 provide the saved-project, media/job and editable-export foundation
 | [1. Saved projects](#1-saved-projects) | Save, reopen, organize and duplicate edit briefs. | Foundation implemented |
 | [2. Private uploads and jobs](#2-private-uploads-and-jobs) | Upload, process, enforce quotas and expire media after seven days. | Foundation implemented; provider and scheduler release checks remain |
 | [3. Editable drafts and export](#3-editable-drafts-and-export) | Edit captions, cuts and audio, preview revisions and download an MP4. | API foundation implemented; production render runtime remains |
-| [4. AI ideas and discovery](#4-ai-ideas-and-discovery) | Make setup-aware ideas, find YouTube short-form candidates and turn creator notes into an original inspiration brief. | Current phase |
-| [5. AI editing and templates](#5-ai-editing-and-templates-final-phase) | Use original templates and an editing agent to propose, revise, preview and export a cut. | Final phase |
+| [4. AI ideas and discovery](#4-ai-ideas-and-discovery) | Make setup-aware ideas, find YouTube short-form candidates and turn creator notes into an original inspiration brief. | Implemented locally, including daily ideas and creator feedback. |
+| [5. AI editing and templates](#5-ai-editing-and-templates-final-phase) | Use original templates and an editing agent to propose, revise, preview and export a cut. | Fast Fitness Tip first-cut workflow implemented locally. Production worker and paid checkout remain release gates. |
 
 ## Shared API contracts
 
@@ -117,26 +117,26 @@ Caption-track updates can apply atomic operations to selected cues for visibilit
 
 ### Dashboard · What can you film right now?
 
-Use the owner's Firebase profile and current filming setup. The raw setup note remains in Twinkle and is reduced to structured constraints before an optional OpenRouter request. Search sends only niche and topic keywords to YouTube. Creator notes are sent to OpenRouter only after explicit consent; the linked source video is never fetched or sent.
-
-Return one idea with a short script, two to four shots and why it fits. Keep the local library usable when OpenRouter is missing. **Adapt this idea** keeps the topic while changing the filming setup. The dashboard can hand the resulting brief to the current editor session.
+Use the creator profile, filming setup and saved feedback to produce one daily idea per 24-hour cycle. Research ranks YouTube results using public metrics and creator preferences. Notes-based inspiration opens an original brief in the editor.
 
 | Method | Path | Implemented contract |
 | --- | --- | --- |
-| POST | `/api/ideas/film-now` | Return a local idea or, with explicit AI opt-in, use OpenRouter to generate/adapt one for parsed setup constraints. |
-| GET | `/api/ideas/search` | Search the official YouTube API for embeddable videos under four minutes. These are candidates, not verified Shorts. |
-| POST | `/api/ideas/inspiration` | Accept a public YouTube Shorts or Instagram Reel link and creator notes; with consent, return an original idea based on the notes only. |
-
+| POST | `/api/ideas/film-now` | Retrieve or generate the next setup-aware daily idea with local fallback. |
+| GET | `/api/ideas/search` | Research embeddable YouTube videos using topic, region, recency and view filters. |
+| POST | `/api/ideas/inspiration` | Create an original brief from notes on a public Short or Reel. |
+| GET / POST / DELETE | `/api/ideas/feedback` | Read, record or clear the creator's idea and reference feedback. |
 
 - **YouTube.** The official short-duration filter returns videos shorter than four minutes; it does not guarantee Shorts-only results. Keep the API key server-side, use the official embed for playback, and do not download videos. [YouTube video search](https://developers.google.com/youtube/data/reference/rest/v3/search/list)
 - **Instagram.** Search discovery is not enabled. Accept a creator-supplied public Reel link and base AI suggestions only on creator notes. Do not scrape or download Instagram media.
 
-**Done when** setup-aware local ideas always work, opted-in AI ideas adapt without losing the topic, YouTube results show their short-form limitation clearly, and a consented notes-based inspiration brief opens in the editor. Persistent scripts, source saving and Instagram feed discovery remain deferred.
+**Done when** the saved daily idea survives reload, feedback affects later recommendations, and a notes-based inspiration brief opens in the editor. Persistent scripts, source saving and Instagram feed discovery remain deferred.
 
 
 ## 5. AI editing and templates (final phase)
 
 Twinkle's Auto Edit begins with a template gallery. Each original template includes a preview made from cleared footage and defines the full edit treatment. Start with **Fast Fitness Tip**, then add **Clean Talking Head** and **Silent Demo**. Keep template versions immutable so an existing draft can reproduce the same choices. [Submagic Auto Edit workflow](https://care.submagic.co/en/article/how-to-use-ai-auto-edit-in-submagic-gaxw7t/)
+
+The MVP reuses `POST /api/projects/{projectId}/processing-jobs` with `auto_edit`, edit revision commands and the existing export routes. The endpoints below describe later expansion of the editor service.
 
 | Method | Path | Planned contract |
 | --- | --- | --- |

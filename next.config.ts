@@ -3,6 +3,11 @@ const config: NextConfig = {
   distDir: process.env.TWINKLE_DIST_DIR ?? ".next",
   devIndicators: false,
   poweredByHeader: false,
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "img.youtube.com", pathname: "/vi/**" },
+    ],
+  },
   async headers() {
     return [
       {

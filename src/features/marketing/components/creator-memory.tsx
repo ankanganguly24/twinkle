@@ -1,70 +1,62 @@
-import { Bookmark, CircleUserRound } from "lucide-react";
+import { ArrowDown, Heart, Lightbulb, ThumbsDown } from "lucide-react";
 
-const saved = [
-  ["Content niche", "Fitness"],
-  ["Caption language", "Hinglish"],
-  ["On-camera format", "Silent vlog"],
-];
-const planned = [
-  ["Editing style", "Clean cuts, quiet music"],
-  ["Recording time", "10 minutes"],
-  ["Creative preferences", "Show the movement from the side"],
-  ["Recurring series", "Sunday reset"],
+const timeline = [
+  { label: "Hook", length: 5, style: "flex-[5] bg-primary" },
+  { label: "Demo", length: 18, style: "flex-[18] bg-foreground text-background" },
+  { label: "Takeaway", length: 7, style: "flex-[7] bg-secondary" },
 ];
 
 export function CreatorMemory() {
   return (
-    <section
-      className="wrap grid items-center gap-9 py-16 md:grid-cols-2 md:gap-16 md:py-24"
-      aria-labelledby="memory-title"
-    >
-      <div>
-        <p className="kicker">Your personal creative director</p>
-        <h2 id="memory-title" className="mt-5">
-          An editor that gets to know you.
-        </h2>
-        <p className="mt-5 max-w-md text-lg">
-          Your style, your voice, your little preferences. Spend less time
-          explaining yourself every time you create.
-        </p>
-        <p className="mt-4 max-w-md">
-          Today you can update the details you share in your profile. In a
-          future release, you’ll be able to choose which creative preferences
-          Twinkle remembers.
+    <section className="wrap py-16 md:py-24" aria-labelledby="memory-title">
+      <div className="border-t pt-8 md:pt-12">
+        <h2 id="memory-title" className="max-w-3xl">An idea that feels like something you’d make.</h2>
+        <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
+          As you react to ideas and choose what to make, Twinkle remembers your preferences for the next brief.
         </p>
       </div>
-      <div className="bg-card border border-foreground/20">
-        <div className="flex items-center gap-4 bg-secondary p-5 md:p-6">
-          <CircleUserRound className="size-8 shrink-0" aria-hidden />
-          <div>
-            <h3>Creator profile</h3>
-            <p className="mt-1 font-ui text-xs">Example · Fitness creator</p>
-          </div>
-        </div>
-        <div className="grid gap-6 p-5 md:p-6">
-          {[
-            { label: "Profile settings today", entries: saved },
-            { label: "Planned · With your permission", entries: planned },
-          ].map(({ label, entries }) => (
-            <div key={label}>
-              <p className="flex items-center gap-2 font-ui text-xs font-semibold uppercase tracking-wide">
-                <Bookmark className="size-4" aria-hidden />
-                {label}
-              </p>
-              <dl className="mt-2">
-                {entries.map(([key, value]) => (
-                  <div
-                    className="grid grid-cols-2 gap-2 border-t py-2.5 text-sm"
-                    key={key}
-                  >
-                    <dt>{key}</dt>
-                    <dd className="text-right font-semibold">{value}</dd>
-                  </div>
-                ))}
-              </dl>
+      <div className="mt-8 grid gap-4 lg:grid-cols-[1fr_1.2fr]">
+        <figure className="grid content-start gap-4 border bg-card p-5 md:p-8">
+          <figcaption className="text-sm font-semibold text-muted-foreground">Example · How your feedback shapes a brief</figcaption>
+          <ul className="grid gap-2">
+            <li className="flex items-center gap-3 border p-3 text-sm">
+              <Heart aria-hidden className="size-5 shrink-0 text-primary" />
+              <span><strong>Love</strong> · One exercise shown from two angles</span>
+            </li>
+            <li className="flex items-center gap-3 border p-3 text-sm">
+              <ThumbsDown aria-hidden className="size-5 shrink-0" />
+              <span><strong>Skip</strong> · A long intro before the demo</span>
+            </li>
+          </ul>
+          <ArrowDown aria-hidden className="size-4" />
+          <div className="flex items-start gap-3 bg-secondary p-4">
+            <Lightbulb aria-hidden className="mt-0.5 size-5 shrink-0" />
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide">Next brief</p>
+              <p className="mt-1 font-semibold">Show the squat first. Switch angles to make the cue clear.</p>
             </div>
-          ))}
-        </div>
+          </div>
+        </figure>
+        <figure className="grid content-between gap-7 border bg-card p-5 md:p-8">
+          <div>
+            <figcaption className="text-sm font-semibold text-muted-foreground">Example · 30-second fitness Reel</figcaption>
+            <h3 className="mt-3 text-2xl">One cue. One rep. One takeaway.</h3>
+          </div>
+          <div>
+            <ol className="flex min-h-14 gap-1" aria-label="Example Reel timeline">
+              {timeline.map(({ label, length, style }) => (
+                <li key={label} className={`grid min-w-0 place-items-center font-ui text-xs font-semibold ${style}`}>
+                  <span>{length}s<span className="sr-only"> {label}</span></span>
+                </li>
+              ))}
+            </ol>
+            <dl className="mt-4 grid gap-2 text-sm">
+              <div className="grid grid-cols-[6rem_1fr] gap-2 border-b pb-2"><dt className="font-semibold">Hook · 5s</dt><dd>Show one rep from the front.</dd></div>
+              <div className="grid grid-cols-[6rem_1fr] gap-2 border-b pb-2"><dt className="font-semibold">Demo · 18s</dt><dd>Switch to the side view and explain your cue.</dd></div>
+              <div className="grid grid-cols-[6rem_1fr] gap-2"><dt className="font-semibold">Takeaway · 7s</dt><dd>Repeat the cue in one line.</dd></div>
+            </dl>
+          </div>
+        </figure>
       </div>
     </section>
   );

@@ -1,33 +1,96 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
   ArrowRight,
   Camera as CameraIcon,
-  Lightbulb,
-  RefreshCw,
+  ExternalLink,
+  Sparkles,
   Upload,
 } from "lucide-react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Profile } from "@/features/account/profile";
 import { auth } from "@/features/account/firebase";
-import { filmNowResponseSchema } from "@/features/ideas/ideas-schema";
+import { FeedbackControls, useCreatorFeedback } from "@/features/ideas/feedback-controls";
+import { filmNowResponseSchema, type YouTubeIdea } from "@/features/ideas/ideas-schema";
 import { Camera } from "./camera";
 import { useDashboard } from "./dashboard-state";
-import { addCreatorContext } from "./reel-brief";
+import { addCreatorContext, type ReelBrief } from "./reel-brief";
 import { references } from "./references";
-import { getReelPlan, parseFilmingSetup } from "./reel-planner";
 
-type DisplayPlan = {
-  title: string;
-  script: string;
-  shots: string[];
-  why: string;
-  source?: { title: string; url: string; supports: string };
-};
+async function fetchDailyIdea(setup: string, readOnly: boolean, signal?: AbortSignal) {
+  const user = auth().currentUser;
+  if (!user) throw new Error("Sign in again to open your daily idea.");
+  for (let attempt = 0; attempt < 31; attempt++) {
+    const response = await fetch("/api/ideas/film-now", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${await user.getIdToken()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ action: "daily", setup, readOnly }),
+      signal,
+    });
+    if (response.status === 204) return null;
+    if (response.status === 422) throw new Error("We couldn’t verify a relevant source for today’s idea. Try again later.");
+    if (response.status === 202) {
+      await new Promise(resolve => setTimeout(resolve, 2_000));
+      continue;
+    }
+    if (!response.ok) break;
+    return filmNowResponseSchema.parse(await response.json());
+  }
+  throw new Error("Couldn’t open your daily idea. Try again.");
+}
+
+function splitHookAndPayoff(plan: NonNullable<Awaited<ReturnType<typeof fetchDailyIdea>>>["plan"]) {
+  const unquote = (value: string) => value.trim().replace(/^[\s"'“‘]+|[\s"'”’]+$/g, "");
+  if (plan.hook && plan.payoff) return { hook: unquote(plan.hook), payoff: unquote(plan.payoff) };
+  const hook = plan.script.match(/(?:opening(?: hook)?|hook)\s*:\s*([\s\S]*?)(?=payoff\s*:|$)/i)?.[1]?.trim();
+  const payoff = plan.script.match(/payoff\s*:\s*([\s\S]*)$/i)?.[1]?.trim();
+  if (hook && payoff) return { hook: unquote(hook), payoff: unquote(payoff) };
+  const sentences = plan.script.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map(value => value.trim()).filter(Boolean) ?? [];
+  if (sentences.length > 1) return { hook: unquote(sentences[0]), payoff: unquote(sentences.slice(1).join(" ")) };
+  const words = plan.script.trim().split(/\s+/);
+  const midpoint = Math.ceil(words.length / 2);
+  return { hook: words.slice(0, midpoint).join(" "), payoff: words.slice(midpoint).join(" ") };
+}
+
+function compactViews(viewCount?: number) {
+  if (viewCount === undefined) return "Views unavailable";
+  return `${new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(viewCount)} views`;
+}
+
+function EvidenceCards({ evidence }: { evidence: YouTubeIdea[] }) {
+  return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    {evidence.map(video => <a key={video.id}
+      className="group grid min-w-0 grid-cols-[112px_minmax(0,1fr)] gap-3 overflow-hidden border bg-background p-2 transition-colors hover:bg-secondary focus-visible:bg-secondary"
+      href={video.url} target="_blank" rel="noreferrer" aria-label={`${video.title}, ${compactViews(video.viewCount)} (opens YouTube in a new tab)`}>
+      <Image className="aspect-video h-full w-full self-start object-cover" src={`https://img.youtube.com/vi/${video.id}/mqdefault.jpg`}
+        alt="" width={168} height={94} unoptimized />
+      <span className="flex min-w-0 flex-col justify-between gap-2 py-1">
+        <span className="line-clamp-2 text-sm font-semibold leading-snug">{video.title}</span>
+        <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span className="truncate">{compactViews(video.viewCount)}</span>
+          <ExternalLink className="size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden />
+        </span>
+      </span>
+    </a>)}
+  </div>;
+}
+
+function countdownLabel(milliseconds: number) {
+  if (milliseconds <= 0) return "Your next idea is ready";
+  const minutes = Math.ceil(milliseconds / 60_000);
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const remainingMinutes = minutes % 60;
+  if (days) return `Next idea in ${days}d ${hours}h`;
+  return `Next idea in ${hours}h ${remainingMinutes}m`;
+}
 
 export function TodayPlanner({
   profile,
@@ -37,137 +100,70 @@ export function TodayPlanner({
   streak: ReactNode;
 }) {
   const router = useRouter();
+  const memory = useCreatorFeedback();
   const { draft, prepareBrief, setFiles } = useDashboard();
   const [constraint, setConstraint] = useState("");
-  const [setup, setSetup] = useState(() =>
-    parseFilmingSetup("", profile.format),
-  );
-  const index = 0;
-  const [alternate, setAlternate] = useState(false);
+  const [daily, setDaily] = useState<Awaited<ReturnType<typeof fetchDailyIdea>>>(null);
   const [notice, setNotice] = useState("");
-  const [useAI, setUseAI] = useState(false);
-  const [isPlanning, setIsPlanning] = useState(false);
-  const [generatedPlan, setGeneratedPlan] = useState<DisplayPlan | null>(null);
-  const plan: DisplayPlan =
-    generatedPlan ?? getReelPlan(profile.niche, index, setup, alternate);
+  const [busy, setBusy] = useState(true);
+  const [countdown, setCountdown] = useState(0);
+  const plan = daily?.plan;
+  const nextIdeaAt = daily?.nextIdeaAt;
 
-  async function requestPlan(
-    action: "new" | "adapt",
-    setupText: string,
-    currentIdea?: DisplayPlan,
-    alternatePlan = false,
-  ) {
-    if (!useAI) return;
-    const user = auth().currentUser;
-    if (!user) {
-      setNotice("Sign in again to use AI ideas.");
-      return;
-    }
-    setIsPlanning(true);
-    setNotice("Making an idea that fits your setup…");
-    try {
-      const response = await fetch("/api/ideas/film-now", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${await user.getIdToken()}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          setup: setupText,
-          action,
-          index,
-          alternate: alternatePlan,
-          useAI: true,
-          ...(currentIdea
-            ? {
-                currentIdea: {
-                  title: currentIdea.title,
-                  script: currentIdea.script,
-                  shots: currentIdea.shots,
-                },
-              }
-            : {}),
-        }),
-      });
-      if (!response.ok) throw new Error("Idea generation failed.");
-      const result = filmNowResponseSchema.parse(await response.json());
-      setGeneratedPlan({
-        ...result.plan,
-        ...(action === "adapt" && currentIdea?.source
-          ? { source: currentIdea.source }
-          : {}),
-      });
-      setNotice(
-        result.message ??
-          (result.poweredByAI
-            ? "Your idea is ready. Check any factual claims before filming."
-            : "AI is unavailable, so Twinkle made a local idea."),
-      );
-    } catch {
-      setNotice("We couldn’t reach idea generation. Your current idea is still here.");
-    } finally {
-      setIsPlanning(false);
-    }
-  }
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchDailyIdea("", true, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setDaily(result); })
+      .catch(() => { if (!controller.signal.aborted) setNotice("Couldn’t load your saved idea. Try again below."); })
+      .finally(() => { if (!controller.signal.aborted) setBusy(false); });
+    return () => controller.abort();
+  }, []);
 
-  function generate(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    if (!nextIdeaAt) return;
+    const update = () => {
+      const remaining = Date.parse(nextIdeaAt) - Date.now();
+      setCountdown(Math.max(0, remaining));
+      if (remaining <= 0) setDaily(null);
+    };
+    update();
+    const timer = setInterval(update, 30_000);
+    return () => clearInterval(timer);
+  }, [nextIdeaAt]);
+
+  async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const nextSetup = parseFilmingSetup(constraint, profile.format);
-    setSetup(nextSetup);
-    setAlternate(false);
-    setGeneratedPlan(null);
-    setNotice(useAI ? "" : "Your local Reel plan is ready.");
-    void requestPlan("new", constraint);
-  }
-
-  function shortcut(value: string) {
-    const next = constraint.toLowerCase().includes(value.toLowerCase())
-      ? constraint
-      : [value, constraint.trim()].filter(Boolean).join(". ").slice(0, 500);
-    setConstraint(next);
-    setSetup(parseFilmingSetup(next, profile.format));
-    setAlternate(false);
-    setGeneratedPlan(null);
-    setNotice(useAI ? "" : "Your local Reel plan is ready.");
-    void requestPlan("new", next);
-  }
-
-  function adapt() {
-    const next = parseFilmingSetup(constraint, profile.format);
-    const isSameSetup = JSON.stringify(next) === JSON.stringify(setup);
-    const currentPlan = plan;
-    if (isSameSetup)
-      setAlternate(!alternate);
-    else {
-      setSetup(next);
-      setAlternate(false);
-    }
-    if (useAI) {
-      void requestPlan(
-        "adapt",
-        constraint,
-        currentPlan,
-        isSameSetup ? !alternate : false,
-      );
-    } else {
-      const adapted = getReelPlan(
-        profile.niche,
-        index,
-        isSameSetup ? setup : next,
-        isSameSetup ? !alternate : false,
-      );
-      setGeneratedPlan({
-        ...adapted,
-        title: currentPlan.title,
-        script: currentPlan.script,
-        source: currentPlan.source,
-      });
-      setNotice("Your setup has been adapted. The topic stays the same.");
+    if (busy) return;
+    setBusy(true);
+    setNotice("Researching an idea for your audience…");
+    try {
+      const result = await fetchDailyIdea(constraint, false);
+      setDaily(result);
+      setNotice("");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Couldn’t open your daily idea. Try again.");
+    } finally {
+      setBusy(false);
     }
   }
 
   function makeVideo() {
-    const reference = references.find((item) => item.url === plan.source?.url);
+    if (!plan) return;
+    const guide = references.find(item => item.url === plan.source?.url);
+    const video = daily?.evidence?.[0];
+    let reference: ReelBrief["reference"];
+    if (video) {
+      reference = {
+        id: video.id, title: video.title.slice(0, 120), source: "YouTube",
+        url: video.url, date: video.publishedAt?.slice(0, 10) ?? "", dateLabel: "Published",
+        takeaway: "A video matched to the topic of today’s idea.",
+      };
+    } else if (guide) {
+      reference = {
+        id: guide.id, title: guide.title, source: guide.source, url: guide.url,
+        date: guide.date, dateLabel: guide.dateLabel, takeaway: guide.takeaway,
+      };
+    }
     prepareBrief(
       addCreatorContext(
         {
@@ -179,8 +175,9 @@ export function TodayPlanner({
         },
         profile,
       ),
-      setup.existing ? "existing" : setup.silent ? "quiet" : "spoken",
+      daily?.mode ?? (profile.format === "Silent vlog" ? "quiet" : "spoken"),
     );
+    if (nextIdeaAt) void memory.update("POST", { kind: "daily", id: nextIdeaAt, reaction: "used" });
     router.push("/dashboard/editor?brief=1");
   }
 
@@ -194,71 +191,6 @@ export function TodayPlanner({
           Hey, {profile.name.split(" ")[0]}.
         </h1>
       </div>
-      <form onSubmit={generate} className="mb-6 border bg-card p-5 md:p-6">
-        <label htmlFor="filming-setup" className="text-xl font-semibold">
-          What can you film right now?
-        </label>
-        <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-          <Input
-            id="filming-setup"
-            className="h-11 flex-1"
-            placeholder="I’m sitting on a chair and have five minutes."
-            maxLength={500}
-            value={constraint}
-            onChange={(event) => setConstraint(event.target.value)}
-          />
-          <Button type="submit" disabled={isPlanning}>
-            Get my Reel plan <ArrowRight />
-          </Button>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={isPlanning}
-            onClick={() => shortcut("Too loud to record")}
-          >
-            Too loud to record
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={isPlanning}
-            onClick={() => shortcut("I already have clips")}
-          >
-            I already have clips
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={isPlanning}
-            onClick={() => shortcut("I have two minutes")}
-          >
-            I have two minutes
-          </Button>
-        </div>
-        <p className="mt-3 text-xs text-muted-foreground">
-          The planner can use your time, seating, noise, location and existing
-          clips.
-        </p>
-        <label className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 accent-primary"
-            checked={useAI}
-            disabled={isPlanning}
-            onChange={(event) => setUseAI(event.target.checked)}
-          />
-          <span>
-            Use OpenRouter AI. Twinkle sends your niche, format, language and
-            structured filming constraints. When adapting, it also sends the
-            current idea. Your exact setup note stays in Twinkle.
-          </span>
-        </label>
-      </form>
       {draft && (
         <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-primary bg-secondary p-4">
           <div>
@@ -273,95 +205,74 @@ export function TodayPlanner({
         </section>
       )}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(250px,0.8fr)]">
-        <section
-          className="min-w-0 border bg-card"
-          aria-labelledby="today-idea-title"
-        >
-          <div className="border-b bg-secondary p-5 md:p-6">
-            <p className="kicker">
-              <Lightbulb className="size-4" /> Today’s idea
-            </p>
-            <h2 id="today-idea-title" className="mt-4 text-2xl md:text-3xl">
-              {plan.title}
-            </h2>
+        {plan ? <section className="min-w-0 border bg-card shadow-sm" aria-labelledby="today-idea-title">
+          <header className="border-b p-5 md:p-7">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+              <span className="inline-flex items-center gap-2 text-foreground"><Sparkles className="size-4 text-primary" aria-hidden /> Today’s idea</span>
+              <span aria-hidden>·</span><span>Made for you</span>
+            </div>
+            <h2 id="today-idea-title" className="mt-4 max-w-3xl break-words text-3xl md:text-4xl">{plan.title}</h2>
+          </header>
+          <div className="grid gap-5 p-5 md:p-7">
+            <div className="grid items-stretch gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center">
+              {(() => {
+                const { hook, payoff } = splitHookAndPayoff(plan);
+                return <>
+                  <div className="min-w-0 border bg-secondary/50 p-4 md:p-5">
+                    <p className="font-ui text-[11px] font-bold tracking-widest text-muted-foreground">OPENING HOOK</p>
+                    <p className="mt-2 text-base leading-relaxed">{hook}</p>
+                  </div>
+                  <ArrowRight className="hidden size-5 text-primary md:block" aria-label="leads to payoff" />
+                  <div className="min-w-0 border bg-secondary/50 p-4 md:p-5">
+                    <p className="font-ui text-[11px] font-bold tracking-widest text-muted-foreground">PAYOFF</p>
+                    <p className="mt-2 text-base leading-relaxed">{payoff}</p>
+                  </div>
+                </>;
+              })()}
+            </div>
+
+            <section className="grid gap-2" aria-labelledby="why-this-works">
+              <h3 id="why-this-works" className="flex items-center gap-2 text-lg font-semibold"><Sparkles className="size-4 text-primary" aria-hidden /> Why this works</h3>
+              <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">{plan.why}</p>
+            </section>
+            <section className="grid gap-3" aria-labelledby="research-references">
+              <h3 id="research-references" className="text-base font-semibold">Sources &amp; references</h3>
+              {!!daily?.evidence?.length && <EvidenceCards evidence={daily.evidence} />}
+              {plan.source && <a className="text-sm font-semibold hover:underline" href={plan.source.url} target="_blank" rel="noreferrer">
+                {plan.source.title} <ExternalLink className="inline size-3.5" aria-hidden />
+              </a>}
+            </section>
+
+            <div className="grid gap-4 border-t pt-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+              <Button className="h-11 w-full justify-between px-5 md:w-fit" onClick={makeVideo}>Make this video <ArrowRight /></Button>
+              {nextIdeaAt && <FeedbackControls key={nextIdeaAt} memory={memory} target={{ kind: "daily", id: nextIdeaAt }} />}
+            </div>
+            <p className="text-sm text-muted-foreground" role="status">{memory.message}</p>
+            {nextIdeaAt && <p className="border-t pt-4 text-sm text-muted-foreground">
+              <time dateTime={nextIdeaAt}>{countdownLabel(countdown)}</time>
+            </p>}
           </div>
-          <div className="grid gap-5 p-5 md:p-6">
+        </section> : <section className="min-w-0 border bg-card" aria-labelledby="filming-question">
+          <form onSubmit={generate} className="grid gap-4 p-5 md:p-6">
             <div>
-              <h3 className="text-lg">
-                {setup.silent || setup.existing
-                  ? "What to say or show"
-                  : "What to say"}
-              </h3>
-              <blockquote className="mt-2 border-l-4 border-primary bg-background p-4 text-base leading-relaxed">
-                {plan.script}
-              </blockquote>
+              <h2 id="filming-question" className="text-xl font-semibold">
+                <label htmlFor="filming-setup">What can you film right now?</label>
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">Tell us what you have time for. Your idea comes with a source you can open.</p>
             </div>
-            <div>
-              <h3 className="text-lg">How to film it</h3>
-              <ol className="mt-3 grid gap-2">
-                {plan.shots.map((shot, i) => (
-                  <li key={shot} className="flex gap-3 text-sm">
-                    <span className="grid size-6 shrink-0 place-items-center border font-ui text-xs font-semibold">
-                      {i + 1}
-                    </span>
-                    <span>{shot}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-            <div>
-              <h3 className="text-lg">Why it fits today</h3>
-              <p className="mt-2 text-sm text-muted-foreground">{plan.why}</p>
-              {profile.audience && (
-                <p className="mt-2 text-sm">Audience · {profile.audience}</p>
-              )}
-              {profile.experience && (
-                <p className="mt-2 text-sm">
-                  Draw on your experience · {profile.experience}
-                </p>
+            <div className="flex flex-wrap gap-2" aria-label="Filming setup suggestions">
+              {["I have five minutes.", "I can’t speak out loud.", "I already have clips."].map(hint =>
+                <Button key={hint} type="button" size="sm" variant="outline" disabled={busy}
+                  aria-pressed={hint === constraint} onClick={() => setConstraint(hint)}>{hint}</Button>
               )}
             </div>
-            <details className="border-y py-3 text-sm">
-              <summary className="cursor-pointer font-semibold">
-                Why this idea?
-              </summary>
-              <p className="mt-2 text-muted-foreground">
-                {plan.source
-                  ? "The source below supports the exercise guidance. The script and filming plan are suggested wording."
-                  : "This is a suggested topic based on your profile and filming setup. No external source was used for this idea."}
-              </p>
-              {plan.source && (
-                <p className="mt-2">
-                  <a
-                    className="font-semibold underline underline-offset-4"
-                    href={plan.source.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {plan.source.title}
-                  </a>{" "}
-                  · {plan.source.supports}
-                </p>
-              )}
-            </details>
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={makeVideo}>
-                Make this video <ArrowRight />
-              </Button>
-              <Button variant="outline" onClick={adapt} disabled={isPlanning}>
-                Adapt this idea
-              </Button>
-              <Button variant="ghost" asChild>
-                <Link href="/dashboard/ideas">
-                  <RefreshCw /> More ideas
-                </Link>
-              </Button>
-            </div>
-            <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
-              {isPlanning ? "Generating… " : ""}{notice}
-            </p>
-          </div>
-        </section>
+            <Input id="filming-setup" className="h-11" maxLength={500}
+              placeholder="I have five minutes and can’t speak out loud."
+              value={constraint} onChange={event => setConstraint(event.target.value)} />
+            <Button className="justify-self-start" type="submit" disabled={busy}>Get today’s idea <ArrowRight /></Button>
+            {notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}
+          </form>
+        </section>}
         <aside className="grid gap-4">
           <section className="border bg-card p-5">
             <h2 className="text-xl">Record or upload</h2>

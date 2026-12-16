@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeSourceFile,
+  validateAudioFile,
   uploadSchema,
   validateSourceFile,
 } from "../src/features/media/media-input.ts";
@@ -30,4 +31,12 @@ test("source upload still rejects audio, empty videos and files over the limit",
   assert.match(validateSourceFile(audio), /Choose an MP4/);
   assert.match(validateSourceFile({ name: "take.mov", size: 0, type: "video/quicktime" }), /isn’t empty/);
   assert.match(validateSourceFile({ name: "take.mov", size: 2 * 1024 * 1024, type: "video/quicktime" }, 1024 * 1024), /no larger than 1 MB/);
+});
+
+test("audio upload validation accepts MP3 and WAV and rejects unsafe inputs", () => {
+  assert.equal(validateAudioFile({ name: "calm.mp3", size: 100, type: "audio/mpeg" }), null);
+  assert.equal(validateAudioFile({ name: "effect.wav", size: 100, type: "audio/wav" }), null);
+  assert.match(validateAudioFile({ name: "clip.mp4", size: 100, type: "video/mp4" }), /Choose an MP3 or WAV/);
+  assert.match(validateAudioFile({ name: "empty.mp3", size: 0, type: "audio/mpeg" }), /isn’t empty/);
+  assert.match(validateAudioFile({ name: "large.wav", size: 2 * 1024 * 1024, type: "audio/wav" }, 1024 * 1024), /no larger than 1 MB/);
 });

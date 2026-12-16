@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { genUploader } from "uploadthing/client";
 
 import { Button } from "@/components/ui/button";
-import { MAX_IMPORT_BYTES, normalizeSourceFile, validateSourceFile, videoTypes } from "@/features/media/media-input";
+import { MAX_IMPORT_BYTES, normalizeSourceFile, validateAudioFile, validateSourceFile, videoTypes, audioTypes } from "@/features/media/media-input";
 import { Input } from "@/components/ui/input";
 import { PhoneUploadDialog } from "./phone-upload-dialog";
 import { auth } from "@/features/account/firebase";
@@ -57,6 +57,8 @@ export function ProjectMediaPanel({ projectId, assets, setAssets, suggestedFile,
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedPurpose, setSelectedPurpose] = useState<"source" | "audio">("source");
+  const [audioRightsConfirmed, setAudioRightsConfirmed] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [visibility, setVisibility] = useState<"private" | "public" | null>(null);
   const [importUrl, setImportUrl] = useState("");
@@ -92,13 +94,15 @@ export function ProjectMediaPanel({ projectId, assets, setAssets, suggestedFile,
   }, [assets, refresh]);
 
   const canUpload = !!(capabilities?.uploads || capabilities?.publicUploads);
-  const fileError = selectedFile ? validateSourceFile(selectedFile, capabilities?.maxFileBytes) : null;
+  const fileError = selectedFile ? (selectedPurpose === "audio" ? validateAudioFile(selectedFile, capabilities?.maxFileBytes) : validateSourceFile(selectedFile, capabilities?.maxFileBytes)) : null;
   const overQuota = !!(selectedFile && usage && usage.usedBytes + selectedFile.size > usage.maxBytes);
   const storageChoice = visibility === "public" && capabilities?.publicUploads ? "public"
     : capabilities?.uploads ? "private" : null;
 
-  function pickFile(file: File | null) {
+  function pickFile(file: File | null, purpose: "source" | "audio" = "source") {
     setSelectedFile(file ? normalizeSourceFile(file) : null);
+    setSelectedPurpose(purpose);
+    setAudioRightsConfirmed(false);
     setVisibility(null);
     setError("");
     setStatus("");
@@ -114,12 +118,12 @@ export function ProjectMediaPanel({ projectId, assets, setAssets, suggestedFile,
   }
 
   async function upload() {
-    if (!selectedFile || !storageChoice || fileError || overQuota || busy) return;
+    if (!selectedFile || !storageChoice || fileError || overQuota || busy || (selectedPurpose === "audio" && !audioRightsConfirmed)) return;
     await run(async () => {
       const user = auth().currentUser;
       if (!user) throw Error("Sign in to upload.");
       const token = await user.getIdToken();
-      const reservation = await reserveProjectUpload(projectId, selectedFile, storageChoice);
+      const reservation = await reserveProjectUpload(projectId, selectedFile, storageChoice, selectedPurpose);
       setAssets((current) => [reservation.upload, ...current.filter((item) => item.id !== reservation.upload.id)]);
       await uploadFiles(reservation.endpoint, {
         files: [selectedFile],
@@ -225,6 +229,14 @@ export function ProjectMediaPanel({ projectId, assets, setAssets, suggestedFile,
           }} />
       </label>
       <p className="text-xs text-muted-foreground">MP4, MOV or WebM · up to {formatBytes(capabilities?.maxFileBytes ?? 0)}.</p>
+      <label className="grid min-w-0 gap-2 text-sm font-semibold">Add music or sound effects
+        <Input type="file" className="h-auto min-h-11 bg-background py-2" accept={audioTypes.join(",")}
+          disabled={busy} onChange={(event) => {
+            pickFile(event.currentTarget.files?.[0] ?? null, "audio");
+            event.currentTarget.value = "";
+          }} />
+      </label>
+      <p className="text-xs text-muted-foreground">MP3 or WAV. Upload audio you have permission to use; files follow the same visibility choice and seven-day cleanup.</p>
       {suggestedFile && !selectedFile && <Button variant="outline" className="justify-self-start whitespace-normal" onClick={() => pickFile(suggestedFile)}>Use the local preview clip</Button>}
     </>}
     {selectedFile && canUpload && <fieldset disabled={busy} className="grid min-w-0 gap-3 border bg-background p-3 text-sm">
@@ -236,10 +248,11 @@ export function ProjectMediaPanel({ projectId, assets, setAssets, suggestedFile,
       {fileError && <p role="alert">{fileError}</p>}
       {overQuota && <p role="alert">This file exceeds your remaining cloud storage.</p>}
       {!fileError && !overQuota && <>
+        {selectedPurpose === "audio" && <label className="flex items-start gap-2"><input type="checkbox" checked={audioRightsConfirmed} onChange={(event) => setAudioRightsConfirmed(event.currentTarget.checked)} />I have the rights to use this audio in my video.</label>}
         {capabilities?.uploads && <label className="flex items-start gap-2"><input type="radio" checked={storageChoice === "private"} onChange={() => setVisibility("private")} />Keep private</label>}
         {capabilities?.publicUploads && <label className="flex items-start gap-2"><input type="radio" checked={storageChoice === "public"} onChange={() => setVisibility("public")} />Allow anyone with the link to view or download this file for seven days</label>}
         {storageChoice === "public" && <p className="text-muted-foreground">A public link may keep working briefly after deletion. Use it only for footage you’re comfortable sharing.</p>}
-        <Button className="justify-self-start" disabled={!storageChoice || busy} onClick={() => void upload()}>
+        <Button className="justify-self-start" disabled={!storageChoice || busy || (selectedPurpose === "audio" && !audioRightsConfirmed)} onClick={() => void upload()}>
           {busy ? "Uploading…" : storageChoice === "public" ? "Upload publicly" : storageChoice === "private" ? "Upload privately" : "Choose upload visibility"}
         </Button>
       </>}

@@ -37,8 +37,8 @@ test("planned pricing to studio with local recording", async ({
   }
   await page.getByText("Open studio").click();
   await expect(page.getByRole("heading", { name: "Hey, Ankan." })).toBeVisible();
-  await page.getByLabel("What can you film right now?").fill("Too loud to record");
-  await page.getByRole("button", { name: "Get my Reel plan" }).click();
+  await page.getByRole("textbox", { name: "What can you film right now?" }).fill("Too loud to record");
+  await page.getByRole("button", { name: "Get today’s idea" }).click();
   await page.getByRole("button", { name: "Make this video" }).click();
   await expect(page).toHaveURL("/dashboard/editor?brief=1");
   const transfers: string[] = [];

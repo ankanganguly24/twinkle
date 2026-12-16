@@ -15,6 +15,37 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toaster";
 import { auth, configured } from "./firebase";
+function signInError(error: unknown, mode: "login" | "signup" | "reset") {
+  const code = typeof error === "object" && error !== null && "code" in error
+    ? error.code : undefined;
+
+  switch (code) {
+    case "auth/invalid-credential":
+    case "auth/invalid-login-credentials":
+    case "auth/wrong-password":
+    case "auth/user-not-found":
+      return mode === "reset"
+        ? "Check your inbox for a reset link if the account exists."
+        : "Email or password doesn’t match. Check both or reset your password.";
+    case "auth/invalid-email":
+      return "Enter a valid email address.";
+    case "auth/email-already-in-use":
+      return "That email is already in use. Log in or reset your password.";
+    case "auth/weak-password":
+      return "Choose a stronger password and try again.";
+    case "auth/too-many-requests":
+      return "Too many attempts. Wait a few minutes and try again.";
+    case "auth/network-request-failed":
+      return "Couldn’t connect. Check your connection and try again.";
+    case "auth/user-disabled":
+      return "This account can’t sign in. Contact support for help.";
+    default:
+      return mode === "signup" ? "Couldn’t create your account. Please try again."
+        : mode === "reset" ? "Couldn’t request a password reset. Please try again."
+        : "Sign-in is temporarily unavailable. Please try again.";
+  }
+}
+
 export function SignIn({ signup = false }: { signup?: boolean }) {
   const router = useRouter();
   const toast = useToast();
@@ -39,11 +70,10 @@ export function SignIn({ signup = false }: { signup?: boolean }) {
       await action(auth(), email, String(data.get("password")));
       sessionStorage.removeItem("twinkle.guest");
       router.replace(signup ? "/onboarding" : "/dashboard");
-    } catch {
-      toast({
-        variant: "error",
-        message: "Unable to continue. Check your details and connection, then try again.",
-      });
+    } catch (error) {
+      const message = signInError(error, reset ? "reset" : signup ? "signup" : "login");
+      if (reset && message.startsWith("Check your inbox")) setStatus(message);
+      else toast({ variant: "error", message });
     } finally {
       setBusy(false);
     }
@@ -114,8 +144,7 @@ export function SignIn({ signup = false }: { signup?: boolean }) {
             </form>
           ) : (
             <p className="mb-6">
-              Account access requires a connected Firebase project. Please try
-              again once it has been configured.
+              Account access is temporarily unavailable. Please try again later.
             </p>
           )}
           <p role="status">{status}</p>

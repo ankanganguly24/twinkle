@@ -138,10 +138,11 @@ export async function requestEditorJob(
   projectId: string,
   endpoint: "previews" | "exports" | "processing-jobs",
   input: unknown,
+  idempotencyKey = crypto.randomUUID(),
 ) {
   return (await request(projectPath(projectId, `/${endpoint}`), jobResponse, {
     method: "POST",
-    headers: { "Idempotency-Key": crypto.randomUUID() },
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(input),
   })).data;
 }
@@ -214,4 +215,10 @@ export async function registerLibraryAsset(input: unknown) {
 }
 export async function removeLibraryAsset(assetId: string) {
   await request(`/api/library/assets/${encodeURIComponent(assetId)}`, empty, { method: "DELETE" });
+}
+
+export async function retryEditorJob(projectId: string, jobId: string) {
+  return (await request(projectPath(projectId, `/jobs/${encodeURIComponent(jobId)}/retry`), objectResponse, {
+    method: "POST",
+  })).data;
 }

@@ -81,7 +81,7 @@ async function callIdentity(
   action: "signInWithPassword" | "lookup",
   data: Record<string, string | boolean>,
 ) {
-  if (!apiKey) throw new AccountApiError(503, "Firebase is not configured.");
+  if (!apiKey) throw new AccountApiError(503, "Account access is temporarily unavailable.");
   const response = await fetch(
     `${identityUrl}/v1/accounts:${action}?key=${encodeURIComponent(apiKey)}`,
     {
@@ -109,13 +109,13 @@ async function callIdentity(
   ) {
     throw new AccountApiError(401, "Sign in to continue.");
   }
-  throw new AccountApiError(502, "Firebase Authentication is unavailable.");
+  throw new AccountApiError(502, "Account access is temporarily unavailable.");
 }
 
 export async function signInWithPassword(
   credentials: z.infer<typeof credentialsSchema>,
 ) {
-  if (!projectId) throw new AccountApiError(503, "Firebase is not configured.");
+  if (!projectId) throw new AccountApiError(503, "Account access is temporarily unavailable.");
   const body = await callIdentity("signInWithPassword", {
     ...credentials,
     returnSecureToken: true,
@@ -135,7 +135,7 @@ async function accessOwnAccount(
   accessProfile: (db: Firestore, uid: string) => Promise<Account["profile"]>,
 ): Promise<Account> {
   if (!apiKey || !projectId)
-    throw new AccountApiError(503, "Firebase is not configured.");
+    throw new AccountApiError(503, "Account access is temporarily unavailable.");
   const {
     users: [identity],
   } = identitySchema.parse(await callIdentity("lookup", { idToken }));

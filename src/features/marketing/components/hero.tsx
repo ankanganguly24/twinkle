@@ -19,8 +19,7 @@ export function Hero() {
           </span>
         </h1>
         <p className="hero-lead">
-          Get an idea, record or upload a take, and let Twinkle handle the cuts,
-          captions, visuals, and sound.
+          Get a Reel idea shaped by your audience, what you can film today, and the ideas you’ve loved before.
         </p>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
           <StudioAction size="lg" className="hero-action" />

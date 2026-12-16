@@ -204,6 +204,10 @@ export async function editorWorkflow(
       await call("POST", "/jobs/" + jobId + "/retry", undefined, 202);
     }
     await maintain();
+    await expect.poll(async () => {
+      const job = await call("GET", detail);
+      return ["succeeded", "failed", "canceled"].includes(job.state);
+    }, { timeout: 30000 }).toBe(true);
     const done = await call("GET", detail);
     expect(done.state, format).toBe("succeeded");
     if (format === "transcribe")
@@ -271,6 +275,32 @@ export async function editorWorkflow(
     await maintain();
     console.log("Verified " + format);
   }
+  const auto = await call("POST", "/processing-jobs", {
+    operation: "auto_edit", assetId,
+    autoEdit: { templateId: "fast-fitness-tip", templateVersion: 1, baseVersion: version, allowAI: false },
+  }, 202, keyed());
+  await maintain();
+  const proposalPath = "/exports/" + auto.jobId;
+  await expect.poll(async () => (await call("GET", proposalPath)).state, { timeout: 20000 }).toBe("succeeded");
+  const firstCut = await edit("PATCH", "/edit", { action: "applyFirstCut", jobId: auto.jobId });
+  expect(firstCut.edit.tracks[0].cues.length).toBeGreaterThan(0);
+  expect(firstCut.edit.elements[0].enabled).toBe(false);
+  await edit("PATCH", "/edit", { action: "setCaptionPosition", position: "top" });
+  const zoomed = await edit("PATCH", "/edit", { action: "setZoom", enabled: true });
+  const autoExport = await call("POST", "/exports", { revisionId: zoomed.revisionId, format: "mp4", resolution: "360p" }, 202, keyed());
+  const autoPath = "/exports/" + autoExport.jobId;
+  await expect.poll(async () => (await call("GET", autoPath)).state, { timeout: 20000 }).toBe("succeeded");
+  const completedAuto = await call("GET", autoPath);
+  expect(completedAuto.state).toBe("succeeded");
+  expect(completedAuto.revisionId).toBe(zoomed.revisionId);
+  const mp4 = await request.get(completedAuto.downloadUrl, { headers: owner });
+  expect(mp4.status()).toBe(200);
+  expect(mp4.headers()["content-type"]).toBe("video/mp4");
+  expect((await mp4.body()).length).toBeGreaterThan(1000);
+  for (const id of [auto.jobId, autoExport.jobId]) {
+    await db.collection("editorOutputs").doc(id).update({ expiresAt: Date.now() - 1 });
+  }
+  await maintain();
   await call("GET", "/exports");
   await call("DELETE", "/api/library/assets/" + assetId, undefined, 404, other);
   await call("DELETE", "/api/library/assets/" + assetId, undefined, 204);

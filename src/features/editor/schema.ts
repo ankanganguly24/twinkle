@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { firstCut } from "./auto-edit-schema";
 import { resourceId as id } from "../projects/project-schema";
 import { ProjectError } from "../projects/project-service";
 export { id };
@@ -6,6 +7,8 @@ export function fail(message = "Invalid edit.", status = 400): never {
   throw new ProjectError(status, message);
 }
 export const ms = z.int().min(0).max(180000);
+import { captionModes } from "./caption-display";
+
 const unit = z.number().min(0).max(1);
 const color = z.string().regex(/^#[a-fA-F0-9]{6}$/);
 const position = z.enum(["top", "center", "bottom"]);
@@ -20,6 +23,7 @@ export const style = z
     emoji: z.boolean(),
     lineLength: z.int().min(4).max(80),
     position,
+    mode: z.enum(captionModes),
     bold: z.boolean(),
     preset: id,
   })
@@ -128,6 +132,7 @@ const element = z
     id,
     ...range,
     kind: z.enum(kinds),
+    enabled: z.boolean().optional(),
     assetId: id.optional(),
     text: label.optional(),
     style: style.optional(),
@@ -153,6 +158,7 @@ export const draft = z.strictObject({
   framing: framing.default({ ratio: "9:16", mode: "fit", safeArea: true }),
   tracks: z.array(track.extend({ id })).max(12).default([]),
   thumbnail: thumbnail.optional(),
+  firstCut: firstCut.optional(),
 });
 export type Edit = z.infer<typeof draft>;
 export type Track = z.infer<typeof track>;
@@ -169,6 +175,18 @@ export function validate(d: Edit) {
   unique(d.clips);
   unique(d.elements);
   unique(d.tracks);
+  if (d.firstCut) {
+    unique(d.firstCut.cuts);
+    let end = 0;
+    for (const cut of d.firstCut.cuts) {
+      if (cut.startMs < end || cut.endMs <= cut.startMs || cut.endMs >= d.firstCut.durationMs)
+        fail("Invalid first-cut range.");
+      end = cut.endMs;
+    }
+    const slot = d.firstCut.brollSlot;
+    if (slot && (slot.endMs <= slot.startMs || slot.endMs > total))
+      fail("Invalid cutaway timing.");
+  }
   for (const c of d.clips) if (c.endMs <= c.startMs) fail();
   for (const e of d.elements)
     if (e.endMs <= e.startMs || e.endMs > total) fail();

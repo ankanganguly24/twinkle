@@ -11,19 +11,19 @@ import { consumeIdeaProviderRequest } from "./idea-limits";
 import {
   filmNowInputSchema,
   ideaSearchInputSchema,
-  inspirationInputSchema,
 } from "./ideas-schema";
 import {
   adaptIdeaWithOpenRouter,
-  analyzeInspirationWithOpenRouter,
   generateIdeaWithOpenRouter,
 } from "./ideas-provider";
 import { IdeaApiError } from "./idea-routes-error";
+import { focusedSearchQuery, researchTerms } from "./research-relevance";
 import { searchYoutubeShortCandidates } from "./youtube-discovery";
-import { normalizeInspirationSource } from "./source-links";
 import { rankTrendingVideos } from "./trend-ranking";
 import { trendResultLimit } from "./trend-order";
-import { createLocalInspiration } from "./local-inspiration";
+import { clearCreatorMemory, readCreatorMemory, saveCreatorFeedback } from "./creator-memory";
+import { feedbackInputSchema, preferenceContext } from "./creator-memory-schema";
+import { getDailyIdea } from "./daily-idea";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -83,6 +83,13 @@ export async function handleFilmNow(request: NextRequest) {
     if (!sameOrigin(request)) throw new IdeaApiError(403, "Origin not allowed.");
     const { uid, profile } = await ownProfile(request);
     const input = parse(filmNowInputSchema, await readJson(request));
+    if (input.action === "daily") {
+      const result = await getDailyIdea(uid, profile, input.setup, input.readOnly);
+      if (result.kind === "ready") return reply(result.idea);
+      if (result.kind === "unsourced") return reply({ error: "We couldn’t verify a relevant source for today’s idea. Try again later." }, 422);
+      if (result.kind === "empty") return new Response(null, { status: 204, headers });
+      return reply({ pending: true }, 202);
+    }
     const setup = parseFilmingSetup(input.setup, profile.format);
     const fallback = getReelPlan(
       profile.niche,
@@ -152,26 +159,42 @@ export async function handleIdeaSearch(request: NextRequest) {
     const params = request.nextUrl.searchParams;
     if (
       new Set(params.keys()).size !== [...params.keys()].length ||
-      [...params.keys()].some((key) => key !== "q")
+      [...params.keys()].some((key) => !["q", "days", "region", "minViews"].includes(key))
     ) {
-      throw new IdeaApiError(400, "Use one q query parameter.");
+      throw new IdeaApiError(400, "Use each supported filter at most once.");
     }
     const queryInput = parse(
       ideaSearchInputSchema,
       Object.fromEntries(params),
     );
-    const query = queryInput.q;
+    const query = queryInput.q || profile.niche;
+    if (!researchTerms(query).length) throw new IdeaApiError(400, "Describe the subject you want to research.");
     const youtubeConfigured = Boolean(process.env.YOUTUBE_API_KEY);
     if (!youtubeConfigured)
       return reply({
         youtube: [],
         youtubeAvailable: false,
         ranking: "youtube",
-        message: "YouTube discovery needs a server-side YouTube Data API key.",
+        message: "Video search is temporarily unavailable.",
       });
 
     await consumeIdeaProviderRequest(uid, "youtube");
-    const candidates = await searchYoutubeShortCandidates(query, profile);
+    const [videos, memory] = await Promise.all([
+      searchYoutubeShortCandidates(query, profile, queryInput),
+      readCreatorMemory(uid),
+    ]);
+    const skipped = new Set(memory.filter(item => item.kind === "youtube" && item.reaction === "skip").map(item => item.id));
+    let candidates = videos.filter(video => !skipped.has(video.id));
+    const focused = focusedSearchQuery(query);
+    if (!candidates.length && focused && focused !== query.toLowerCase()) {
+      try {
+        await consumeIdeaProviderRequest(uid, "youtube");
+        candidates = (await searchYoutubeShortCandidates(focused, profile, queryInput, query))
+          .filter(video => !skipped.has(video.id));
+      } catch (error) {
+        if (!(error instanceof IdeaApiError) || ![429, 502].includes(error.status)) throw error;
+      }
+    }
     let canRank = false;
     if (process.env.OPENROUTER_API_KEY && candidates.length > 1) {
       try {
@@ -182,47 +205,28 @@ export async function handleIdeaSearch(request: NextRequest) {
       }
     }
     const result = canRank
-      ? await rankTrendingVideos(candidates, profile.niche, query)
+      ? await rankTrendingVideos(candidates, profile.niche, query, preferenceContext(memory))
       : { youtube: candidates.slice(0, trendResultLimit), ranking: "youtube" };
-    return reply({ ...result, youtubeAvailable: true });
+    return reply({ ...result, youtubeAvailable: true,
+      ...(result.youtube.length === 0 && { message: "No videos matched this brief within your filters." }),
+    });
   } catch (error) {
     return errorReply(error);
   }
 }
 
-export async function handleInspiration(request: NextRequest) {
+export async function handleCreatorFeedback(request: NextRequest) {
   try {
-    if (!sameOrigin(request)) throw new IdeaApiError(403, "Origin not allowed.");
-    const { uid, profile } = await ownProfile(request);
-    const input = parse(inspirationInputSchema, await readJson(request));
-    const source = normalizeInspirationSource(input.sourceUrl);
-    if (!source)
-      throw new IdeaApiError(400, "Use a public YouTube video or Instagram Reel link.");
-    let canUseAI = false;
-    if (process.env.OPENROUTER_API_KEY) {
-      try {
-        await consumeIdeaProviderRequest(uid, "openrouter");
-        canUseAI = true;
-      } catch (error) {
-        if (error instanceof IdeaApiError && error.status !== 429) throw error;
-      }
+    if (request.method !== "GET" && !sameOrigin(request))
+      throw new IdeaApiError(403, "Origin not allowed.");
+    const { uid } = await ownProfile(request);
+    if (request.method === "GET") return reply({ items: await readCreatorMemory(uid) });
+    if (request.method === "DELETE") {
+      await clearCreatorMemory(uid);
+      return new Response(null, { status: 204, headers });
     }
-    const generated = canUseAI
-      ? await analyzeInspirationWithOpenRouter({
-          niche: profile.niche,
-          format: profile.format,
-          language: profile.language,
-          platform: source.platform,
-          creatorNotes: input.creatorNotes,
-        })
-      : null;
-    return reply({
-      sourceUrl: source.canonicalUrl,
-      platform: source.platform,
-      analysis: generated ?? createLocalInspiration(profile, input.creatorNotes),
-      poweredByAI: generated !== null,
-      inspectedVideo: false,
-    });
+    const input = parse(feedbackInputSchema, await readJson(request));
+    return reply({ items: await saveCreatorFeedback(uid, input) });
   } catch (error) {
     return errorReply(error);
   }

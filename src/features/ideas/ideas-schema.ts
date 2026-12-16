@@ -5,8 +5,9 @@ const ideaText = z.string().trim().min(1).max(700);
 
 export const filmNowInputSchema = z
   .strictObject({
+    readOnly: z.boolean().default(false),
     setup: z.string().trim().max(500).default(""),
-    action: z.enum(["new", "adapt"]).default("new"),
+    action: z.enum(["new", "adapt", "daily"]).default("new"),
     index: z.number().int().min(0).max(2).default(0),
     alternate: z.boolean().default(false),
     useAI: z.boolean().default(false),
@@ -31,23 +32,10 @@ export const filmNowInputSchema = z
 export const ideaPlanSchema = z.strictObject({
   title: ideaTitle,
   script: ideaText,
+  hook: ideaText.optional(),
+  payoff: ideaText.optional(),
   shots: z.array(z.string().trim().min(1).max(240)).min(2).max(4),
-  why: z.string().trim().min(1).max(500),
-});
-
-export const inspirationInputSchema = z.strictObject({
-  sourceUrl: z.string().trim().url().max(2048),
-  creatorNotes: z.string().trim().min(10).max(1000),
-  consent: z.literal(true),
-});
-
-export const inspirationSchema = z.strictObject({
-  hook: ideaText,
-  structure: z.array(z.string().trim().min(1).max(240)).min(2).max(4),
-  originalAngle: ideaText,
-  title: ideaTitle,
-  script: ideaText,
-  shots: z.array(z.string().trim().min(1).max(240)).min(2).max(4),
+  why: z.string().trim().min(1).max(1000),
 });
 
 const planSourceSchema = z.strictObject({
@@ -59,6 +47,9 @@ const planSourceSchema = z.strictObject({
 export const filmNowResponseSchema = z.object({
   plan: ideaPlanSchema.extend({ source: planSourceSchema.optional() }).passthrough(),
   poweredByAI: z.boolean(),
+  mode: z.enum(["spoken", "quiet", "existing"]).optional(),
+  nextIdeaAt: z.iso.datetime().optional(),
+  evidence: z.array(z.lazy(() => youtubeIdeaSchema)).max(3).optional(),
   message: z.string().max(240).optional(),
 });
 
@@ -68,6 +59,9 @@ export const youtubeIdeaSchema = z.strictObject({
   description: z.string().trim().max(1000),
   channel: z.string().trim().min(1).max(200),
   publishedAt: z.string().datetime().optional(),
+  viewCount: z.number().int().nonnegative().optional(),
+  likeCount: z.number().int().nonnegative().optional(),
+  commentCount: z.number().int().nonnegative().optional(),
   thumbnailUrl: z.string().url(),
   url: z.string().url(),
 });
@@ -79,22 +73,18 @@ export const ideasSearchResponseSchema = z.strictObject({
   message: z.string().max(240).optional(),
 });
 
-export const inspirationResponseSchema = z.strictObject({
-  sourceUrl: z.string().url(),
-  platform: z.enum(["youtube", "instagram"]),
-  analysis: inspirationSchema,
-  inspectedVideo: z.literal(false),
-  poweredByAI: z.boolean(),
-});
-
 export type IdeaPlan = z.infer<typeof ideaPlanSchema>;
-export type Inspiration = z.infer<typeof inspirationSchema>;
 export type YouTubeIdea = z.infer<typeof youtubeIdeaSchema>;
 
 export const ideaSearchInputSchema = z.strictObject({
-  q: z.string().max(120)
+  days: z.enum(["7", "30", "90"]).default("30"),
+  region: z.enum(["global", "IN", "US", "GB", "CA", "AU"]).default("global"),
+  minViews: z.enum(["0", "1000", "10000", "100000"]).default("1000"),
+  q: z.string().max(300)
     .refine(value => !/\p{Cc}/u.test(value), "Use a single line without control characters.")
     .transform(value => value.trim())
     .optional()
     .default(""),
 });
+
+export type IdeaSearchInput = z.infer<typeof ideaSearchInputSchema>;

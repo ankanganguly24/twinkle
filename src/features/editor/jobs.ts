@@ -27,6 +27,9 @@ import {
   style,
 } from "./schema";
 import { produce } from "./render";
+import { fastFitnessTip } from "./auto-edit-schema";
+import { analysisSchema, assembleFirstCut, suggestFirstCut } from "./first-cut";
+import { planCut } from "./cut-planner";
 export const formats = [
   "mp4",
   "srt",
@@ -55,9 +58,16 @@ export const processing = z.strictObject({
     "generate_captions",
     "suggest_cuts",
     "clean_audio",
+    "auto_edit",
   ]),
   assetId: id,
   revisionId: id.optional(),
+  autoEdit: z.strictObject({
+    templateId: z.literal(fastFitnessTip.id),
+    templateVersion: z.literal(fastFitnessTip.version),
+    baseVersion: z.int().nonnegative(),
+    allowAI: z.boolean().default(false),
+  }).optional(),
   options: z
     .strictObject({
       noiseReduction: z.number().min(0).max(1),
@@ -68,7 +78,7 @@ export const processing = z.strictObject({
     })
     .partial()
     .default({}),
-});
+}).refine(input => (input.operation === "auto_edit") === Boolean(input.autoEdit));
 export type Options = z.infer<typeof options>;
 export type Processing = z.infer<typeof processing>;
 export async function accessAssets(
@@ -81,7 +91,7 @@ export async function accessAssets(
     ...new Set(
       [
         ...d.clips.map((c) => c.assetId),
-        ...d.elements.map((e) => e.assetId),
+        ...d.elements.filter((e) => e.enabled !== false).map((e) => e.assetId),
         d.thumbnail?.assetId,
       ].filter((s): s is string => !!s),
     ),
@@ -123,7 +133,7 @@ export async function accessAssets(
         )
           fail("Invalid source range.");
       for (const e of d.elements)
-        if (e.assetId === a) {
+        if (e.assetId === a && e.enabled !== false) {
           const expected = ["music", "effects", "voice"].includes(e.kind)
             ? "audio/"
             : e.kind === "b-roll"
@@ -171,7 +181,7 @@ export async function enqueue(
   )
     fail();
   if (
-    processInput?.operation === "transcribe" &&
+    (processInput?.operation === "transcribe" || processInput?.operation === "auto_edit") &&
     !process.env.WHISPER_MODEL_DIR
   )
     fail("Speech recognition unavailable.", 503);
@@ -187,12 +197,16 @@ export async function enqueue(
       jobId,
       exportId: jobId,
       state: old.get("state") ?? "queued",
+      firstCutExport: old.get("firstCutExport") === true,
     };
     if (old.exists) {
       if (old.get("fingerprint") !== fingerprint) fail("Key conflict.", 409);
       return result;
     }
-    const revisionId = opts?.revisionId ?? processInput?.revisionId;
+    const auto = processInput?.autoEdit;
+    const head = auto ? await tx.get(project.collection("editor").doc("head")) : null;
+    if (auto && Number(head?.get("version") ?? 0) !== auto.baseVersion) fail("Stale revision.", 412);
+    const revisionId = opts?.revisionId ?? (head ? head.get("revisionId") : processInput?.revisionId);
     const revision = revisionId
       ? await tx.get(project.collection("revisions").doc(revisionId))
       : null;
@@ -202,8 +216,10 @@ export async function enqueue(
       const a = await tx.get(mediaRef(processInput.assetId));
       if (!a.exists || a.get("uid") !== uid || a.get("projectId") !== p)
         fail("Asset not found.", 404);
+      if (auto && (Number(a.get("durationMs")) > 90000 || Number(a.get("size")) > 256 * 1024 ** 2))
+        fail("Choose a clip of up to 90 seconds and 256 MB.", 413);
       if (
-        revision &&
+        !auto && revision &&
         !edit.clips.some((c) => c.assetId === processInput.assetId)
       )
         fail();
@@ -262,6 +278,7 @@ export async function enqueue(
       start: fresh ? now : limit.get("start"),
       count: fresh ? 1 : limit.get("count") + 1,
     });
+    const firstCutExport = kind === "exports" && opts?.format === "mp4" && Boolean(edit.firstCut);
     const data = {
       uid,
       projectId: p,
@@ -274,6 +291,7 @@ export async function enqueue(
       createdAt: now,
       sourceExpiresAt,
       fingerprint,
+      ...(firstCutExport && { firstCutExport: true }),
       editor: true,
     };
     tx.create(ref, data);
@@ -286,9 +304,10 @@ export async function enqueue(
     tx.create(project.collection("exports").doc(jobId), {
       createdAt: now,
       kind,
+      ...(auto ? { stage: "first-cut" } : {}),
       revisionId: revisionId ?? null,
     });
-    return result;
+    return { ...result, firstCutExport };
   });
 }
 function signature(uid: string, p: string, item: string, expires: number) {
@@ -468,7 +487,36 @@ export async function runEditorJob(jobId: string) {
       await mkdir(root(), { recursive: true, mode: 0o700 });
       filePath = join(root(), lease);
     }
-    const result = await produce(work, assets, filePath);
+    const auto = work.processInput?.autoEdit;
+    let result;
+    if (auto && work.processInput) {
+      const transcripts = projectRef(work.uid, work.p).collection("transcripts");
+      const existing = await transcripts.doc(work.assetId).get();
+      const cached = analysisSchema.safeParse(existing.data());
+      let analysis = cached.success && cached.data.silences && existing.get("expiresAt") > Date.now() ? cached.data : null;
+      if (!analysis) {
+        analysis = analysisSchema.parse((await produce({
+          ...work, processInput: { operation: "transcribe", assetId: work.assetId, options: {} },
+        }, assets)).result);
+        const checkpoint = { ...analysis, assetId: work.assetId, expiresAt: work.expires };
+        const saved = await db.runTransaction(async tx => {
+          const job = await tx.get(ref);
+          if (job.get("state") !== "running" || job.get("lease") !== lease || work.expires <= Date.now()) return false;
+          await accessAssets(work.uid, work.p, work.edit, tx);
+          tx.set(transcripts.doc(work.assetId), checkpoint);
+          tx.set(transcripts.doc("latest"), checkpoint);
+          tx.update(ref, { progress: 55 });
+          return true;
+        });
+        if (!saved) return;
+      }
+      const bank = suggestFirstCut(analysis);
+      const plan = await planCut(work.uid, analysis, bank, auto.allowAI);
+      const edit = assembleFirstCut(work.assetId, duration(work.edit), analysis, bank, plan.ids, plan.kind);
+      result = { result: { edit, baseVersion: auto.baseVersion } };
+    } else {
+      result = await produce(work, assets, filePath);
+    }
     const saved = await db.runTransaction(async (tx) => {
       const j = await tx.get(ref);
       if (j.get("state") !== "running" || j.get("lease") !== lease)

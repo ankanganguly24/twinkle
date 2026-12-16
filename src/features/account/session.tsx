@@ -83,8 +83,7 @@ export function SessionPage({
     return (
       <main className="wrap py-28">
         <p>
-          We couldn’t load this profile. Check your connection or Firestore
-          access.
+          We couldn’t load your profile. Check your connection and try again.
         </p>
         <Button onClick={() => window.location.reload()}>Retry</Button>{" "}
         <Button variant="outline" onClick={logout}>

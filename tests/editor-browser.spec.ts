@@ -46,10 +46,9 @@ test("a creator can reload a saved edit, add a newly ready clip and download as 
   await page.getByLabel("Preview text").fill("One cue for squats");
   await expect(page.getByRole("region", { name: "Video preview" })).toContainText("One cue for squats");
   await page.getByRole("tab", { name: "AI Tools", exact: true }).click();
-  await expect(page.getByRole("switch", { name: "Trim long pauses" })).toBeVisible();
-  await page.getByRole("tab", { name: "B-rolls", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Add cutaway/ })).toBeVisible();
-  await page.getByRole("tab", { name: "Script" }).click();
+  await expect(page.getByRole("button", { name: "Open Media", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "B-rolls", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Script", exact: true })).toHaveCount(0);
   await page.getByLabel("Project name").fill("One cue for squats");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Project saved.")).toBeVisible();

@@ -11,7 +11,7 @@ test("login errors appear in a dismissible toast", async ({ page }) => {
   await page.locator("#password").fill("incorrect-password");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   const toast = page.locator('[data-slot="toast"]');
-  await expect(toast).toContainText("Unable to continue. Check your details and connection, then try again.");
+  await expect(toast).toContainText("Email or password doesn’t match. Check both or reset your password.");
   await page.getByRole("button", { name: "Dismiss notification" }).click();
   await expect(toast).toHaveCount(0);
 });
@@ -46,7 +46,7 @@ test("signup, saved profile, login and recovery", async ({ page, request }) => {
   );
   await page.getByRole("button", { name: "Save changes" }).click();
   expect((await saving).status()).toBe(200);
-  await expect(page.getByRole("status")).toContainText("Profile updated");
+  await expect(page.getByRole("status").filter({ hasText: "Profile updated" })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Who are you making videos for?")).toHaveValue(
     "First-time travellers",

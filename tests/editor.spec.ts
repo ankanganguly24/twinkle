@@ -9,12 +9,14 @@ test.skip(
 );
 
 async function user(request: APIRequestContext) {
+  const email = randomUUID() + "@example.test";
+  const password = randomUUID();
   const response = await request.post(
     "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-twinkle",
     {
       data: {
-        email: randomUUID() + "@example.test",
-        password: randomUUID(),
+        email,
+        password,
         returnSecureToken: true,
       },
     },
@@ -30,6 +32,7 @@ async function user(request: APIRequestContext) {
   return {
     uid: localId as string,
     headers,
+    email, password,
     projectId: (await project.json()).id as string,
   };
 }
@@ -167,4 +170,108 @@ test("editor serializes competing writes, rejects other users’ sources and rol
       await request.put(url, { headers: version(3), data: { clips: [clip] } })
     ).status(),
   ).toBe(410);
+});
+
+test("first cut survives refresh, preserves revision boundaries, and restores caption timing", async ({ page, request }) => {
+  const owner = await user(request);
+  const other = await user(request);
+  const project = database().collection("accounts").doc(owner.uid).collection("projects").doc(owner.projectId);
+  const assetId = randomUUID();
+  const expiresAt = Date.now() + 300_000;
+  await database().collection("mediaRecords").doc(assetId).set({
+    ...file, uid: owner.uid, projectId: owner.projectId, state: "ready",
+    durationMs: 4500, createdAt: Date.now(), expiresAt, key: "first-cut-fixture",
+  });
+  await project.collection("transcripts").doc(assetId).set({
+    assetId, expiresAt, language: "en",
+    words: [
+      { text: "Start", startMs: 0, endMs: 450 },
+      { text: "slowly.", startMs: 500, endMs: 950 },
+      { text: "Stay", startMs: 2800, endMs: 3100 },
+      { text: "steady.", startMs: 3150, endMs: 3600 },
+    ],
+    silences: [{ startMs: 1000, endMs: 2750 }],
+  });
+  const base = "/api/projects/" + owner.projectId;
+  const key = { ...owner.headers, "Idempotency-Key": randomUUID() };
+  const payload = {
+    operation: "auto_edit", assetId,
+    autoEdit: { templateId: "fast-fitness-tip", templateVersion: 1, baseVersion: 0, allowAI: false },
+  };
+  const queued = await request.post(base + "/processing-jobs", { headers: key, data: payload });
+  expect(queued.status()).toBe(202);
+  const { jobId } = await queued.json();
+  expect((await (await request.post(base + "/processing-jobs", { headers: key, data: payload })).json()).jobId).toBe(jobId);
+  const detail = base + "/exports/" + jobId;
+  expect((await request.get(detail, { headers: other.headers })).status()).toBe(404);
+  await expect.poll(async () => (await (await request.get(detail, { headers: owner.headers })).json()).state).toBe("succeeded");
+  const proposal = (await (await request.get(detail, { headers: owner.headers })).json()).result;
+  expect(proposal.edit.firstCut.cuts).toMatchObject([{ kind: "pause", active: false }]);
+  expect(proposal.edit.tracks[0].cues[1].startMs).toBeLessThan(2800);
+  expect((await (await request.get(base + "/edit", { headers: owner.headers })).json()).version).toBe(0);
+
+  async function change(version: number, data: unknown, responseStatus = 200) {
+    const response = await request.patch(base + "/edit", { headers: { ...owner.headers, "If-Match": `"${version}"` }, data });
+    expect(response.status()).toBe(responseStatus);
+    return response.json();
+  }
+  await database().collection("profiles").doc(owner.uid).set({
+    name: "Alex", niche: "Fitness", format: "Talking head", language: "English",
+  });
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(owner.email);
+  await page.locator("#password").fill(owner.password);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Hey, Alex." })).toBeVisible();
+  await page.goto("/dashboard/editor?project=" + encodeURIComponent(owner.projectId));
+  await page.getByRole("tab", { name: "AI Tools", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Trim long pauses" });
+  await expect(panel.getByText(/Quiet pause/)).toBeVisible();
+  await panel.getByRole("switch", { name: "Trim long pauses" }).click();
+  await expect(panel.getByRole("switch", { name: "Trim long pauses" })).toHaveAttribute("aria-checked", "true");
+  await expect(panel.getByRole("button", { name: "Restore this cut" })).toBeVisible();
+  const applied = await (await request.get(base + "/edit", { headers: owner.headers })).json();
+  expect(applied.version).toBe(1);
+  await change(0, { action: "setZoom", enabled: true }, 412);
+  await change(1, { action: "applyFirstCut", jobId }, 412);
+  const cutId = proposal.edit.firstCut.cuts[0].id;
+  const restored = await change(1, { action: "setCut", cutId, active: true });
+  expect(restored.edit.clips).toMatchObject([{ startMs: 0, endMs: 4500 }]);
+  expect(restored.edit.tracks[0].cues[1].startMs).toBe(2800);
+  const disabled = await change(2, { action: "setCut", cutId, active: false });
+  expect(disabled.edit.tracks[0].cues[1].startMs).toBe(proposal.edit.tracks[0].cues[1].startMs);
+  const zoomed = await change(3, { action: "setZoom", enabled: true });
+  expect(zoomed.edit.elements[0].enabled).toBe(true);
+  const undo = await request.post(base + "/revisions/" + applied.revisionId + "/restore", {
+    headers: { ...owner.headers, "If-Match": '"4"' },
+  });
+  expect(undo.status()).toBe(200);
+  expect((await undo.json()).edit.elements[0].enabled).toBe(false);
+  await page.route("**/playback", route => route.fulfill({ json: {
+    url: new URL("/squat-demo.mp4", page.url()).href, expiresAt, mediaExpiresAt: expiresAt,
+  } }));
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Video preview" }).getByLabel("Edited video preview")).toBeVisible();
+  await expect(page.locator("video")).toHaveCount(1);
+  await expect(page.getByRole("tab", { name: "Script" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "B-rolls" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "AI Tools", exact: true }).click();
+  await page.getByRole("button", { name: "Apply auto zooms" }).click();
+  await expect(page.getByRole("button", { name: "Remove auto zooms" })).toBeVisible();
+  await page.getByRole("button", { name: "Suggest title" }).click();
+  await expect(page.getByLabel("Opening title", { exact: true })).toHaveValue("Start slowly.");
+  await page.getByRole("tab", { name: "Style", exact: true }).click();
+  await page.getByRole("button", { name: /Karaoke/ }).click();
+  await expect.poll(async () => (await (await request.get(base + "/edit", { headers: owner.headers })).json()).edit.tracks[0].style.preset).toBe("karaoke");
+  await page.getByRole("tab", { name: "Captions", exact: true }).click();
+  await page.getByRole("button", { name: "Highlight each word" }).click();
+  await expect(page.getByRole("button", { name: "Highlight each word" })).toHaveAttribute("aria-pressed", "true");
+  const styled = await (await request.get(base + "/edit", { headers: owner.headers })).json();
+  expect(styled.edit.elements).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: "zoom", enabled: true }),
+    expect.objectContaining({ id: "opening-hook", text: "Start slowly." }),
+  ]));
+  expect(styled.edit.tracks[0].style.mode).toBe("highlight");
+  await database().collection("mediaRecords").doc(assetId).update({ expiresAt: Date.now() - 1 });
+  await change(8, { action: "setCut", cutId, active: true }, 410);
 });

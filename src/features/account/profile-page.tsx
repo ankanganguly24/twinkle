@@ -134,6 +134,7 @@ export function ProfilePage({
             onChange={(e) => change({ ...form, audience: e.target.value })}
           />
         </label>
+        <p className="text-xs text-muted-foreground">Share your point of view and what you want your audience to achieve.</p>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={saving}>
             {saving ? "Saving…" : "Save changes"}

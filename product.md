@@ -18,18 +18,18 @@ Keep footage on the device by default. Creators may explicitly choose a public U
 
 ## Pricing
 
-Normal costs ₹400 per month and includes recording or upload, English captions, noise reduction, pause and fumble removal and vertical MP4 export. Creator costs ₹800 per month and adds higher usage, the 30-day coach, sourced recommendations, multiple timed visuals, motion titles and soundtrack control. Checkout and plan entitlements are still in development. The prior quote endpoint and previously saved estimates remain available for compatibility.
+Normal is planned at ₹400 per month and includes recording or upload, English captions, noise reduction, pause and fumble removal and vertical MP4 export. Creator is planned at ₹800 per month and adds higher usage, the 30-day coach, sourced recommendations, multiple timed visuals, motion titles and soundtrack control. Checkout and plan entitlements are still in development. The prior quote endpoint and previously saved estimates remain available for compatibility.
 
 ## Coach and 30-day challenge
 
 Recommend a single idea with a hook, a short script or shot list, the reason it fits and a route into recording or upload. Adapt the plan if the creator cannot speak, is in a loud space or has existing clips. Show the supporting source and date where available. Let creators track their own challenge progress and adjust the next action after a missed day. Defer the daily vlog collection flow until multi-clip editing reliably preserves the moments the creator wants to keep.
 
-The dashboard uses a local collection of topics for each saved creator focus and can opt in to paid GPT-4.1 Mini through OpenRouter. It recognizes time, seating, noise, indoor filming and existing footage in the setup note, then sends only those structured attributes plus niche, format and language to the model. Raw setup text and optional profile notes stay in Twinkle. Adapt keeps the topic and changes the filming setup. If AI is unconfigured or unavailable, the local plan remains usable.
+The dashboard creates one recommendation per creator for a rolling 24-hour cycle. It uses creator experience, audience, format, language and structured filming constraints to draft a script and explain why the idea fits. The card shows the next available time and any YouTube references used. An editable plan from the local library is available when AI fails.
 
-**What can you film right now?** returns one idea that fits the creator's current setup. The local library is the fallback. Creators may search YouTube's official API for embeddable videos under four minutes; these are short-form candidates, not confirmed Shorts. Search sends only niche and query keywords to YouTube. The plan goes directly into recording, clip selection or the editor.
-
-The profile also accepts optional experience and audience notes of up to 240 characters each. Ideas searches a small, reviewed reference library. Each entry identifies its source, date and what to borrow. Dates marked Reviewed indicate the library review date. The editor keeps the selected reference, editable script, shot directions and caption language in the current dashboard session. The library does not provide live engagement counts. Discovery uses paid Perplexity Decider V1.2 to rank recent popular YouTube candidates and highlight a top pick, with YouTube view order as the fallback.
-
-Creators may paste a public YouTube Shorts or Instagram Reel URL and describe its structure, pacing or framing. With a separate explicit consent, OpenRouter receives those notes and the creator's niche, format and language to draft an original idea. Twinkle does not fetch, watch, scrape or download the source. The breakdown is based only on creator notes, not a claim of video analysis.
+Ideas takes an open-ended topic with profile-based suggestions and region, recency and view filters. It displays public YouTube views, likes and comments when available. The shortlist combines topic relevance and reach, with paid Perplexity Decider V1.2 ordering results using public metrics and recency. The reviewed library remains available alongside video research. A selected idea can become an editable project brief.
 
 Deploy the updated Firestore rules before saving the new profile fields to a Firebase project. Existing profiles without these fields remain valid.
+
+### Creator memory
+
+The signed-in creator can love or skip daily ideas and YouTube references, and optionally say whether the topic, hook, format, or audience fit drove that reaction. Taking a daily idea or a YouTube research result to the editor also records a use signal. Feedback follows the account across sessions. Recent titles and signals guide the next daily idea and reference ranking. Skipped YouTube references are excluded from subsequent searches. Profile shows the saved entries and lets the creator clear them.

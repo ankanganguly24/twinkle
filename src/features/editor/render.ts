@@ -1,4 +1,5 @@
 import "server-only";
+import { timedCaptionAss } from "./caption-ass";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { copyFile, mkdtemp, writeFile, rm, stat } from "node:fs/promises";
@@ -138,10 +139,18 @@ export async function produce(
   assets: Map<string, MediaRecord>,
   output?: string,
 ) {
-  const { edit: d, opts: o, processInput: input } = work;
+  const { opts: o, processInput: input } = work;
+  const d = { ...work.edit, elements: work.edit.elements.filter(effect => effect.enabled !== false) };
   if (input && ["generate_captions", "suggest_cuts"].includes(input.operation))
     return { result: await proposals(work, input) };
-  const t = d.tracks.find((x) => x.id === o?.trackId) ?? d.tracks[0];
+  const selectedTrack = d.tracks.find((x) => x.id === o?.trackId) ?? d.tracks.find(track => track.id.startsWith("auto-")) ?? d.tracks[0];
+  const t = selectedTrack && {
+    ...selectedTrack,
+    cues: selectedTrack.cues.map((cue) => ({
+      ...cue,
+      style: { ...selectedTrack.style, ...cue.style },
+    })),
+  };
   if (o && output && (o.format === "srt" || o.format === "vtt")) {
     await writeFile(output, subtitles(t, o.format === "vtt"), { mode: 0o600 });
     return {
@@ -221,6 +230,20 @@ export async function produce(
         },
       );
       const result = transcript.parse(JSON.parse(stdout));
+      const levels = await execute(process.env.FFMPEG_PATH || "ffmpeg",
+        ["-nostdin", "-hide_banner", "-i", wav, "-af", "silencedetect=noise=-36dB:d=0.45", "-f", "null", "-"],
+        { timeout: 30000, maxBuffer: 256000 },
+      );
+      const silences = [];
+      let startMs: number | undefined;
+      for (const match of levels.stderr.matchAll(/silence_(start|end): ([\d.]+)/g)) {
+        const ms = Math.round(Number(match[2]) * 1000);
+        if (match[1] === "start") startMs = ms;
+        else if (startMs !== undefined && ms > startMs) {
+          silences.push({ startMs, endMs: ms });
+          startMs = undefined;
+        }
+      }
       const vocab = await projectStore()
         .collection("accounts")
         .doc(work.uid)
@@ -234,7 +257,7 @@ export async function produce(
             entries.find((e) => e.term.toLowerCase() === w.text.toLowerCase())
               ?.spelling ?? w.text;
       }
-      return { result };
+      return { result: { ...result, silences: silences.slice(0, 500) } };
     }
     if (input?.operation === "clean_audio") {
       await run([
@@ -402,22 +425,12 @@ export async function produce(
         effect(
           "fade=t=in:st=" + sec(e.startMs) + ":d=" + sec(e.endMs - e.startMs),
         );
-      if (e.kind === "zoom")
-        effect(
-          "scale=w='if(between(t," +
-            sec(e.startMs) +
-            "," +
-            sec(e.endMs) +
-            ")," +
-            Math.round(w * 0.6) * 2 +
-            "," +
-            w +
-            ")':h=-2:eval=frame,crop=" +
-            w +
-            ":" +
-            h +
-            ",setsar=1",
-        );
+      if (e.kind === "zoom") {
+        const zoom = Math.max(1, Math.min(1.3, (e.style?.size ?? 120) / 100));
+        const envelope = `max(0,min(1,min((t-${sec(e.startMs)})/0.25,(${sec(e.endMs)}-t)/0.25)))`;
+        effect(`scale=w='trunc(${w}*(1+${zoom - 1}*${envelope})/2)*2':h=-2:eval=frame,crop=${w}:${h},setsar=1`);
+      }
+
     }
     const fade =
       (mix.fadeInMs ? ",afade=t=in:d=" + sec(mix.fadeInMs) : "") +
@@ -460,15 +473,22 @@ export async function produce(
     if (o.format === "thumbnail" && d.thumbnail?.crop)
       effect(crop(d.thumbnail.crop) + scale);
     const labels: Track["cues"] = [];
-    if (!o.clean && t && (o.burnCaptions || o.format === "overlay"))
-      labels.push(
-        ...t.cues
-          .filter((c) => c.visible !== false)
-          .map((c) => ({ ...c, style: { ...t.style, ...c.style } })),
-      );
+    if (!o.clean && t && (o.burnCaptions || o.format === "overlay")) {
+      const timed: Track["cues"] = [];
+      for (const cue of t.cues) {
+        if (cue.visible === false) continue;
+        const styled = { ...cue, style: { ...t.style, ...cue.style } };
+        if (styled.words?.length && styled.style.mode && styled.style.mode !== "line") timed.push(styled);
+        else labels.push(styled);
+      }
+      if (timed.length) {
+        await writeFile(join(dir, "timed.ass"), timedCaptionAss(timed, w, h), { mode: 0o600 });
+        effect("ass=timed.ass:alpha=" + (o.format === "overlay" ? 1 : 0));
+      }
+    }
     if (!o.clean && o.format !== "overlay")
       for (const e of d.elements)
-        if (e.text) labels.push({ ...e, text: e.text });
+        if (e.text && e.enabled !== false) labels.push({ ...e, text: e.text });
     if (o.format === "thumbnail" && d.thumbnail?.title)
       labels.push({
         id: "title",

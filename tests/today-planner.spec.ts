@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { createTestAccount } from "./support/create-account";
 test.skip(process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS !== "1", "Requires local Firebase emulators");
 
-test("Today uses the profile and filming setup through adaptation and editing", async ({
+test("Today preserves the daily idea through reload, profile changes and editing", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
@@ -10,42 +10,46 @@ test("Today uses the profile and filming setup through adaptation and editing", 
   await expect(page.getByText("Continue as guest")).toHaveCount(0);
   await createTestAccount(page);
   await page.getByPlaceholder("First name or creator name").fill("Mira");
-  for (const choice of ["Travel", "Talking head", "English"]) {
+  for (const choice of ["Fitness", "Talking head", "English"]) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("button", { name: new RegExp(choice) }).click();
   }
   await page.getByRole("button", { name: "Open studio" }).click();
-  const setup = page.getByLabel("What can you film right now?");
+  const setup = page.getByRole("textbox", { name: "What can you film right now?" });
+  await expect(setup).toBeVisible();
+  await expect(page.getByRole("region", { name: "Check-ins" })).toContainText("1 day in your current streak");
+  await page.getByRole("button", { name: "I already have clips." }).click();
+  await expect(setup).toHaveValue("I already have clips.");
   await expect(setup).toBeVisible();
   await setup.fill("I’m sitting on a chair and have five minutes.");
-  await setup.press("Enter");
+  await page.getByRole("button", { name: "Get today’s idea" }).click();
   const idea = page.getByRole("region", {
-    name: "One thing I wish I’d packed for my last trip",
+    name: "One bodyweight squat cue to try",
   });
   await expect(idea).toBeVisible();
+  const next = idea.locator("time");
+  await expect(next).toBeVisible();
+  const nextAt = await next.getAttribute("datetime");
+  expect(Date.parse(nextAt!) - Date.now()).toBeGreaterThan(86_000_000);
+  await expect(idea.getByRole("heading", { name: "Why this works" })).toBeVisible();
+  await expect(idea.getByRole("heading", { name: "Sources & references" })).toBeVisible();
+  await expect(idea.getByRole("link", { name: "ACE bodyweight squat guide" })).toBeVisible();
+  await expect(idea.getByText("Opening hook", { exact: false })).toBeVisible();
+  await expect(next).toHaveText(/Next idea in/);
   await expect(idea.getByText(/film it from your chair/i)).toBeVisible();
-  await expect(idea.getByText("What to say")).toBeVisible();
-  await idea.getByText("Why this idea?").click();
-  await expect(idea.getByText(/No external source/)).toBeVisible();
-  await idea.getByRole("button", { name: "Adapt this idea" }).click();
-  await expect(idea.getByText(/close-up of a note or object/)).toBeVisible();
-  await page.getByRole("button", { name: "Too loud to record" }).click();
-  await expect(page.getByText("What to say or show")).toBeVisible();
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(375);
-  await page.getByRole("button", { name: "I have two minutes" }).click();
-  await expect(idea.getByText(/one short take/)).toBeVisible();
+  await expect(idea.getByText("How to film it")).toHaveCount(0);
+  await page.reload();
+  await expect(idea).toBeVisible();
+  await expect(next).toHaveAttribute("datetime", nextAt!);
+  await expect(page.getByRole("button", { name: "Get today’s idea" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.getByRole("button", { name: "Make this video" }).click();
   await expect(page).toHaveURL("/dashboard/editor?brief=1");
   await page.getByText("View your script before recording").click();
-  await expect(page.getByText(/One thing I wish I’d packed for my last trip was/)).toBeVisible();
+  await expect(page.getByText(/For a bodyweight squat, I start/)).toBeVisible();
   await page.locator('input[type="file"]').setInputFiles("public/squat-demo.mp4");
   await page.getByRole("button", { name: "Continue to editor" }).click();
-  await page.getByRole("tab", { name: "Script" }).click();
-  await expect(page.getByLabel("What to say")).toHaveValue(
-    /One thing I wish I’d packed/,
-  );
+  await expect(page.getByRole("tab", { name: "Script" })).toHaveCount(0);
   await page.getByRole("link", { name: "Open profile" }).click();
   await page
     .getByLabel("What can you talk about from experience?")
@@ -59,14 +63,10 @@ test("Today uses the profile and filming setup through adaptation and editing", 
     page.getByRole("status").filter({ hasText: "Profile updated." }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Today", exact: true }).first().click();
-  await expect(
-    page.getByRole("heading", {
-      name: /What to do when you walk into the gym/,
-    }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "More ideas" }).click();
-  await page.getByLabel("Keyword").fill("squat");
-  await page.getByRole("button", { name: "Search references" }).click();
+  await expect(next).toHaveAttribute("datetime", nextAt!);
+  await page.getByRole("link", { name: "Ideas", exact: true }).click();
+  await page.getByLabel("What do you want inspiration for?").fill("squat");
+  await page.getByRole("button", { name: "Research videos" }).click();
   const card = page
     .getByRole("article")
     .filter({ hasText: "Bodyweight Squat" });
@@ -78,13 +78,25 @@ test("Today uses the profile and filming setup through adaptation and editing", 
   await page.getByRole("button", { name: "Make this video" }).click();
   await page.locator('input[type="file"]').setInputFiles("public/squat-demo.mp4");
   await page.getByRole("button", { name: "Continue to editor" }).click();
-  await page.getByRole("tab", { name: "Script" }).click();
-  await expect(page.getByLabel("What to say")).toHaveValue(/bodyweight squat/);
-  await page.getByLabel("What to say").fill("My own edited script");
-  await page.getByText("Why this idea?").click();
-  await expect(page.getByRole("link", { name: /ACE Fitness/ })).toBeVisible();
-  await expect(page.getByText(/New gym members/)).toBeVisible();
-  await expect(page.getByLabel("What to say")).toHaveValue(
-    "My own edited script",
-  );
+  await expect(page.getByRole("tab", { name: "Script" })).toHaveCount(0);
+});
+
+test("an unsupported recommendation leaves the daily slot open", async ({ page }) => {
+  test.skip(Boolean(process.env.YOUTUBE_API_KEY), "Requires the offline research fixture");
+  await page.goto("/signup");
+  await createTestAccount(page);
+  await page.getByPlaceholder("First name or creator name").fill("Mira");
+  for (const choice of ["Travel", "Talking head", "English"]) {
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: new RegExp(choice) }).click();
+  }
+  await page.getByRole("button", { name: "Open studio" }).click();
+  const request = page.waitForResponse(response =>
+    response.url().endsWith("/api/ideas/film-now") && response.status() === 422);
+  await page.getByRole("button", { name: "Get today’s idea" }).click();
+  await request;
+  await expect(page.getByText("We couldn’t verify a relevant source for today’s idea. Try again later.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Make this video" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Get today’s idea" })).toBeEnabled();
 });

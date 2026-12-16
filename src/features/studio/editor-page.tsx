@@ -3,20 +3,18 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Captions, Clapperboard, ExternalLink, Film, Palette, Pencil, Save, SlidersHorizontal, Sparkles } from "lucide-react";
+import { ArrowLeft, Captions, Clapperboard, Film, Palette, Pencil, Save, SlidersHorizontal, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toaster";
 import { getSavedProject, updateSavedProject, type SavedProject } from "@/features/projects/project-client";
 import { listProjectAssets, requestAssetPlayback, type MediaAsset } from "@/features/media/media-client";
 import type { Profile } from "@/features/account/profile";
 import { useDashboard } from "./dashboard-state";
 import { addCreatorContext, type ReelBrief } from "./reel-brief";
-import { ReferenceDate } from "./discovery";
 import { ProjectMediaPanel } from "./project-media";
 import { ProjectIntake } from "./project-intake";
-import { EditBrief } from "./edit-brief";
 import { Camera } from "./camera";
 import { CaptionOverlay, CreativeTools, type CaptionStyle } from "./creative-tools";
 import { EditorWorkspace, type CaptionCue } from "./editor-workspace";
@@ -26,10 +24,8 @@ const tools = [
   { id: "style", title: "Style", icon: Palette },
   { id: "captions", title: "Captions", icon: Captions },
   { id: "ai", title: "AI Tools", icon: Sparkles },
-  { id: "broll", title: "B-rolls", icon: Film },
   { id: "cut", title: "Timeline", icon: Clapperboard },
   { id: "sound", title: "Sound", icon: SlidersHorizontal },
-  { id: "script", title: "Script", icon: Film },
   { id: "media", title: "Media", icon: Film },
 ] as const;
 
@@ -101,6 +97,7 @@ function EditingDesk({ profile, project, initialTool, files, assets, setAssets }
 }) {
   const toast = useToast();
   const { setProjectFiles } = useDashboard();
+  const [editedPreview, setEditedPreview] = useState<React.ReactNode>(null);
   const [previewSource, selectPreviewSource] = useState("");
   const [playhead, setPlayhead] = useState({ time: 0, duration: 0 });
   const player = useRef<HTMLVideoElement>(null);
@@ -109,19 +106,17 @@ function EditingDesk({ profile, project, initialTool, files, assets, setAssets }
   const [caption, setCaption] = useState("");
   const [cues, setCues] = useState<CaptionCue[]>([]);
   const activeCaption = cues.find((cue) => cue.startMs <= playhead.time * 1000 && cue.endMs > playhead.time * 1000);
-  const isPreviewTool = ["style", "ai", "broll"].includes(tool);
+  const isPreviewTool = tool === "style";
   const [current, change] = useState<ReelBrief>(() => project.brief ? { ...project.brief, title: project.title } : addCreatorContext({
     title: project.title, script: "", shots: [""], why: "",
   }, profile));
-  const [directions, setDirections] = useState(project.brief?.directions ?? "");
   const [version, setVersion] = useState(project.version);
   const [saving, setSaving] = useState(false);
   const ready = assets.filter((asset) => asset.state === "ready" && asset.type.startsWith("video/"));
-  const fieldClass = "mt-2 w-full border bg-background p-3 text-sm";
   async function saveProject() {
     setSaving(true);
     try {
-      const result = await updateSavedProject(project.id, '"' + version + '"', { title: current.title, brief: { ...current, directions } });
+      const result = await updateSavedProject(project.id, '"' + version + '"', { title: current.title, brief: current });
       setVersion(result.project.version);
       toast({ variant: "success", message: "Project saved." });
     } catch {
@@ -161,12 +156,12 @@ function EditingDesk({ profile, project, initialTool, files, assets, setAssets }
         </TabsList>
         <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <section className="min-w-0 border bg-card p-4 xl:sticky xl:top-20" aria-label="Video preview">
-            <FootagePreview projectId={project.id} files={files} assets={ready} selection={previewSource}
+            {(tool !== "media" && editedPreview) || <FootagePreview projectId={project.id} files={files} assets={ready} selection={previewSource}
               onSelect={selectPreviewSource} player={player} onPlaybackChange={setPlayhead}
-              overlay={<CaptionOverlay style={captionStyle} text={activeCaption?.text ?? (!cues.length || tool === "style" ? caption : "")} sample={tool === "style"} />} />
+              overlay={<CaptionOverlay style={captionStyle} text={activeCaption?.text ?? (!cues.length || tool === "style" ? caption : "")} sample={tool === "style"} />} />}
           </section>
           <div className={`min-w-0 border bg-card ${tool === "media" ? "order-first xl:order-none" : ""}`}>
-          <CreativeTools style={captionStyle} onStyle={setCaptionStyle} caption={caption} onCaption={setCaption} position={playhead.time} onTool={setTool} canGenerate={ready.length > 0} onMedia={() => setTool("media")} />
+          <CreativeTools style={captionStyle} onStyle={setCaptionStyle} caption={caption} onCaption={setCaption} canGenerate={ready.length > 0} onMedia={() => setTool("media")} />
           <div hidden={tool !== "media"} className="min-w-0 p-4" id="editor-media">
             <div className="mb-4 flex flex-wrap items-end gap-2">
               <label className="grid w-full min-w-0 gap-2 text-sm font-semibold">Add footage for local preview
@@ -184,75 +179,7 @@ function EditingDesk({ profile, project, initialTool, files, assets, setAssets }
             </div>
             <ProjectMediaPanel projectId={project.id} assets={assets} setAssets={setAssets} suggestedFile={files[Number(previewSource)] ?? files[0]} />
           </div>
-          <TabsContent value="script" className="grid gap-4 p-4">
-          <label className="text-sm font-semibold">
-            What to say
-            <textarea
-              className={fieldClass}
-              rows={5}
-              maxLength={1500}
-              placeholder="Write your opening and takeaway"
-              value={current.script}
-              onChange={(e) => change({ ...current, script: e.target.value })}
-            />
-          </label>
-          <label className="text-sm font-semibold">
-            How to film it
-            <textarea
-              className={fieldClass}
-              rows={4}
-              maxLength={1500}
-              placeholder="One shot per line"
-              value={current.shots.join("\n")}
-              onChange={(e) =>
-                change({ ...current, shots: e.target.value.split("\n") })
-              }
-            />
-          </label>
-          <p className="text-xs text-muted-foreground">
-            Caption language · {current.captionLanguage}
-          </p>
-          {(current.audience || current.experience) && (
-            <div className="border-t pt-3 text-sm">
-              {current.audience && (
-                <p>
-                  <strong>Audience</strong> · {current.audience}
-                </p>
-              )}
-              {current.experience && (
-                <p>
-                  <strong>Experience</strong> · {current.experience}
-                </p>
-              )}
-            </div>
-          )}
-          {current.why && (
-            <details className="border-y py-3 text-sm">
-              <summary className="cursor-pointer font-semibold">
-                Why this idea?
-              </summary>
-              <p className="mt-2">{current.why}</p>
-              {current.reference && (
-                <p className="mt-2">
-                  <a
-                    href={current.reference.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-semibold underline underline-offset-4"
-                  >
-                    {current.reference.source} · {current.reference.title}{" "}
-                    <ExternalLink className="inline size-3" />
-                  </a>
-                  <br />
-                  <ReferenceDate reference={current.reference} />
-                </p>
-              )}
-            </details>
-          )}
-
-            <EditBrief value={directions} onChange={setDirections} />
-          </TabsContent>
-          <div hidden={isPreviewTool || tool === "script" || tool === "media" || (tool === "captions" && !ready.length)} className="p-4">
+          <div hidden={isPreviewTool || tool === "media" || (tool === "captions" && !ready.length)} className="p-4">
             {tool === "cut" && files.length > 0 && <section className="mb-4 grid gap-3" aria-label="Local timeline">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-xl">Timeline</h2>
@@ -276,7 +203,7 @@ function EditingDesk({ profile, project, initialTool, files, assets, setAssets }
                   }} />
               </label>
             </section>}
-            {ready.length ? <EditorWorkspace projectId={project.id} assets={ready} tool={tool} onCues={setCues} captionStyle={captionStyle} /> :
+            {ready.length ? <EditorWorkspace projectId={project.id} assets={assets.filter((asset) => asset.state === "ready")} tool={tool} onCues={setCues} onPreview={setEditedPreview} onTool={setTool} captionStyle={captionStyle} onCaptionStyle={setCaptionStyle} /> :
               <div className="grid justify-items-start gap-3 border bg-secondary p-4">
                 <h2 className="font-semibold">{tool === "cut" ? "Start editing" : tool === "export" ? "Export" : tools.find((item) => item.id === tool)?.title}</h2>
                 <p className="text-sm text-muted-foreground">To trim, caption or export, open Media and choose a cloud upload option. Add the video to the timeline once it’s ready.</p>

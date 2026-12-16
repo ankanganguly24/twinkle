@@ -45,3 +45,10 @@ npx firebase-tools emulators:exec --only auth,firestore --project demo-twinkle \
 ```
 
 The live test checks provider registration, inspection, ownership, selected-revision rendering, media dimensions and duration, subtitle contents, processing results, retry, private links and forced expiry. It requests provider deletion in cleanup and polls the original and cache-busted URLs. A successful poll establishes denial at that time only. It cannot revoke third-party copies.
+
+
+## Fast Fitness Tip first cut
+
+The editor’s AI Tools tab offers a one-source first cut. Upload explicitly from Media and wait for the ready state first. The worker stores word timings and waveform silence in the existing transcript record. It builds a bounded suggestion bank from verified silence gaps and repeated phrases. Optional model selection can only reference existing cut IDs, and invalid, unavailable, or over-quota responses fall back to high-confidence pauses. Set `OPENROUTER_EDITOR_MODEL` only to override the default model. Optional AI receives short transcript excerpts with explicit consent. The job stores the proposal and pins its base version. Approval creates a new revision. Use the preview to check skipped ranges and caption placement, then restore individual ranges, toggle the opening zoom, edit caption words, and export a chosen revision. Local development also starts first-cut MP4 exports and editor retries after the request. Production maintenance drives queued exports and retries.
+
+The preview seeks within the source, with browser captions and a zoom approximation. Attach a rights-confirmed library video to a suggested cutaway slot where available. Use the exported file to verify final layout and audio. Automated B-roll sourcing, separate per-segment render caching, and live checkout are outside this release.

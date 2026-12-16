@@ -1,6 +1,7 @@
 import type { Profile } from "../account/profile";
 
 type Topic = {
+  researchTopic: string;
   title: string;
   script: string;
   detail: string;
@@ -11,6 +12,7 @@ type Topic = {
 const topics: Record<Profile["niche"], readonly Topic[]> = {
   Fitness: [
     {
+      researchTopic: "first gym session beginner",
       title:
         "What to do when you walk into the gym and don’t know where to start",
       script:
@@ -19,6 +21,7 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
       takeaway: "End with the one thing you would do first.",
     },
     {
+      researchTopic: "bodyweight squat form",
       title: "One bodyweight squat cue to try",
       script:
         "For a bodyweight squat, I start with my feet a little wider than my hips. I keep my heels down as I lower, then stand back up.",
@@ -32,6 +35,7 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
       },
     },
     {
+      researchTopic: "gym bag essentials",
       title: "What I pack for a short gym session",
       script:
         "For a short session, I keep my bag simple. Here are the three things I reach for first, and why I bring each one.",
@@ -41,6 +45,7 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
   ],
   Travel: [
     {
+      researchTopic: "travel packing essentials",
       title: "One thing I wish I’d packed for my last trip",
       script:
         "One thing I wish I’d packed for my last trip was a charger I could reach easily. Now I keep it in the small pocket of my bag. What do you always pack?",
@@ -49,6 +54,7 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
       takeaway: "End by asking viewers what they always pack.",
     },
     {
+      researchTopic: "plan day trip",
       title: "The first thing I check before a day away",
       script:
         "Before a day away, I check how I’m getting back. Knowing my route home helps me decide when to head out.",
@@ -57,6 +63,7 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
       takeaway: "Share one thing you check before leaving.",
     },
     {
+      researchTopic: "travel memories souvenir",
       title: "A small travel moment worth keeping",
       script:
         "My favorite travel memories are sometimes the smallest ones. Here’s a moment I would keep, and what made it memorable to me.",
@@ -66,6 +73,7 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
   ],
   Lifestyle: [
     {
+      researchTopic: "prepare night before morning routine",
       title: "One small thing that makes my morning easier",
       script:
         "One small thing that makes my morning easier is putting what I need by the door the night before. Here’s what I set out for tomorrow.",
@@ -73,6 +81,7 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
       takeaway: "Share why you keep this part of your routine.",
     },
     {
+      researchTopic: "desk reset organization",
       title: "My three-minute desk reset",
       script:
         "When my desk feels crowded, I clear just enough space for the next task. Here’s what I put away and what I leave out.",
@@ -80,6 +89,7 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
       takeaway: "Point out what stays on your desk.",
     },
     {
+      researchTopic: "daily reset routine",
       title: "A little routine I come back to",
       script:
         "Here’s a small routine I come back to when my day feels busy. I’ll show you the first step and why it works for me.",
@@ -89,6 +99,7 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
   ],
   Learning: [
     {
+      researchTopic: "learn topic examples",
       title: "One way I start learning a new topic",
       script:
         "When I start a new topic, I write down one question I want to answer. Then I look for an example that helps me explain it in my own words.",
@@ -96,6 +107,7 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
       takeaway: "Invite viewers to try writing their own question.",
     },
     {
+      researchTopic: "explain complex ideas",
       title: "How I explain a tricky idea to myself",
       script:
         "When an idea feels tricky, I try explaining it in one sentence. If I get stuck, I find a simple example and try again.",
@@ -103,6 +115,7 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
       takeaway: "Share the sentence you ended up with.",
     },
     {
+      researchTopic: "study break routine",
       title: "A study break I can actually keep short",
       script:
         "When I take a study break, I write down where I’ll restart. That way I can come back to one clear next step.",
@@ -111,6 +124,10 @@ const topics: Record<Profile["niche"], readonly Topic[]> = {
     },
   ],
 };
+
+export function reelResearchTopic(niche: Profile["niche"], index: number) {
+  return topics[niche][index % topics[niche].length].researchTopic;
+}
 
 export type FilmingSetup = {
   minutes: number;

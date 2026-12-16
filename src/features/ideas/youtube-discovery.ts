@@ -1,7 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import type { Profile } from "@/features/account/profile";
-import { youtubeIdeaSchema, type YouTubeIdea } from "./ideas-schema";
+import { youtubeIdeaSchema, type YouTubeIdea, type IdeaSearchInput } from "./ideas-schema";
+import { fitsResearchAudience, selectResearchMatches } from "./research-relevance";
 import { IdeaApiError } from "./idea-routes-error";
 
 const imageSchema = z.object({ url: z.string().url() }).optional();
@@ -26,6 +27,19 @@ const youtubeResponseSchema = z.object({
     .default([]),
 });
 
+const commonEntities: Record<string, string> = {
+  amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " ",
+};
+function decodeTitle(text: string) {
+  return text.replace(/&(#(?:x[0-9a-f]+|[0-9]+)|[a-z]+);/gi, (encoded: string, entity: string) => {
+    if (!entity.startsWith("#")) return commonEntities[entity] ?? encoded;
+    const hex = entity[1]?.toLowerCase() === "x";
+    const point = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
+    return point > 31 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
+      ? String.fromCodePoint(point) : encoded;
+  });
+}
+
 function safeThumbnail(value: string | undefined, videoId: string) {
   if (!value) return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
   const url = new URL(value);
@@ -37,6 +51,8 @@ function safeThumbnail(value: string | undefined, videoId: string) {
 export async function searchYoutubeShortCandidates(
   query: string,
   profile: Profile,
+  filters: Pick<IdeaSearchInput, "days" | "region" | "minViews">,
+  intent = query || profile.niche,
 ): Promise<YouTubeIdea[]> {
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) return [];
@@ -46,10 +62,12 @@ export async function searchYoutubeShortCandidates(
     videoDuration: "short",
     videoEmbeddable: "true",
     safeSearch: "strict",
-    maxResults: "20",
-    order: "viewCount",
-    publishedAfter: new Date(Date.now() - 30 * 86400000).toISOString(),
-    q: [profile.niche, query, "short video"].filter(Boolean).join(" ").slice(0, 180),
+    maxResults: "50",
+    order: "relevance",
+    publishedAfter: new Date(Date.now() - Number(filters.days) * 86400000).toISOString(),
+    q: query || profile.niche,
+    relevanceLanguage: profile.language === "Hinglish" ? "hi" : "en",
+    ...(filters.region === "global" ? {} : { regionCode: filters.region }),
     key: apiKey,
   });
   let response: Response;
@@ -70,7 +88,7 @@ export async function searchYoutubeShortCandidates(
     throw new IdeaApiError(502, "YouTube returned an unexpected response.");
 
   const seen = new Set<string>();
-  return parsed.data.items.slice(0, 20).flatMap((item) => {
+  const candidates = parsed.data.items.flatMap((item) => {
     const id = item.id.videoId;
     if (!/^[A-Za-z0-9_-]{11}$/.test(id) || seen.has(id)) return [];
     const thumbnail =
@@ -79,8 +97,8 @@ export async function searchYoutubeShortCandidates(
       item.snippet.thumbnails.default?.url;
     const result = youtubeIdeaSchema.safeParse({
       id,
-      title: item.snippet.title.slice(0, 300),
-      description: item.snippet.description.slice(0, 1000),
+      title: decodeTitle(item.snippet.title).slice(0, 300),
+      description: decodeTitle(item.snippet.description).slice(0, 1000),
       channel: item.snippet.channelTitle.slice(0, 200),
       publishedAt: item.snippet.publishedAt,
       thumbnailUrl: safeThumbnail(thumbnail, id),
@@ -90,4 +108,50 @@ export async function searchYoutubeShortCandidates(
     seen.add(id);
     return [result.data];
   });
+  const matches = selectResearchMatches(candidates, intent);
+  if (!matches.length) return [];
+  const details = new URLSearchParams({
+    part: "statistics,status",
+    id: matches.map(video => video.id).join(","),
+    fields: "items(id,statistics(viewCount,likeCount,commentCount),status(embeddable,privacyStatus,madeForKids))",
+    key: apiKey,
+  });
+  try {
+    const response = await fetch(`https://youtube.googleapis.com/youtube/v3/videos?${details}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) throw new Error("Statistics unavailable");
+    const { items } = statisticsSchema.parse(await response.json());
+    const stats = new Map(items.map(item => [item.id, item]));
+    const qualified = matches.flatMap(video => {
+      const counts = stats.get(video.id);
+      return counts?.statistics && counts.status?.embeddable !== false &&
+        (!counts.status?.privacyStatus || counts.status.privacyStatus === "public") &&
+        fitsResearchAudience(intent, video.title, counts.status?.madeForKids) &&
+        counts.statistics.viewCount >= Number(filters.minViews)
+        ? [{ ...video, ...counts.statistics }]
+        : [];
+    });
+    return selectResearchMatches(qualified, intent).slice(0, 20);
+  } catch {
+    throw new IdeaApiError(502, "YouTube performance data is temporarily unavailable.");
+  }
 }
+
+const publicCount = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().nonnegative());
+const statisticsSchema = z.object({
+  items: z.array(z.object({
+    id: z.string(),
+    statistics: z.object({
+      viewCount: publicCount,
+      likeCount: publicCount.optional(),
+      commentCount: publicCount.optional(),
+    }).optional(),
+    status: z.object({
+      embeddable: z.boolean().optional(),
+      privacyStatus: z.string().optional(),
+      madeForKids: z.boolean().optional(),
+    }).optional(),
+  })),
+});
