@@ -33,9 +33,12 @@ For a quick tour, connect Firebase, choose **Try a shot plan**, create an accoun
 | \`/tools\` | Placeholder for future free utilities |
 | \`/login\`, \`/signup\` | Firebase email and password and recovery |
 | \`/onboarding\` | Four questions, also used to edit the profile |
-| \`/dashboard\` | Shot plans, local recording and clip preview, and a local-only edit brief |
+| \`/dashboard\` | Setup-aware shot plans with optional OpenRouter generation, local recording and clip preview |
+| \`/dashboard/ideas\` | Reviewed references, optional YouTube short-form search, and creator-note-based inspiration from public Shorts or Reels |
 
-Automatic editing, AI research, challenge progress, finished video exports, checkout and paid entitlements remain planned. The sample MP4 on the homepage is a manually assembled demo.
+Automatic editing, challenge progress, finished video exports, checkout and paid entitlements remain planned. The sample MP4 on the homepage is a manually assembled demo.
+
+AI idea generation is opt-in and uses OpenRouter's paid \`openai/gpt-4.1-mini\` model with short responses and server-side daily limits. Add \`OPENROUTER_API_KEY\` to the server environment to enable it. Provider calls also require the Firebase Admin credentials described above so Twinkle can enforce quotas. Add \`YOUTUBE_API_KEY\` to enable official YouTube searches. YouTube's \`videoDuration=short\` filter means videos shorter than four minutes; it does not certify that each result is a YouTube Short. Twinkle embeds eligible results and never downloads them. For Instagram, discovery is limited to public links supplied by the creator. The inspiration flow uses the creator's notes and does not fetch, watch or send the linked video to OpenRouter. Discovery fetches recent popular videos from YouTube and uses paid Perplexity Decider V1.2 to rank up to ten results. The ranker receives the keyword, niche and public candidate metadata. When ranking is unavailable, the app displays YouTube's view order.
 
 ## Connect Firebase
 

@@ -13,11 +13,21 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Profile } from "@/features/account/profile";
+import { auth } from "@/features/account/firebase";
+import { filmNowResponseSchema } from "@/features/ideas/ideas-schema";
 import { Camera } from "./camera";
 import { useDashboard } from "./dashboard-state";
 import { addCreatorContext } from "./reel-brief";
 import { references } from "./references";
 import { getReelPlan, parseFilmingSetup } from "./reel-planner";
+
+type DisplayPlan = {
+  title: string;
+  script: string;
+  shots: string[];
+  why: string;
+  source?: { title: string; url: string; supports: string };
+};
 
 export function TodayPlanner({
   profile,
@@ -32,17 +42,82 @@ export function TodayPlanner({
   const [setup, setSetup] = useState(() =>
     parseFilmingSetup("", profile.format),
   );
-  const [index, setIndex] = useState(0);
+  const index = 0;
   const [alternate, setAlternate] = useState(false);
   const [notice, setNotice] = useState("");
-  const plan = getReelPlan(profile.niche, index, setup, alternate);
+  const [useAI, setUseAI] = useState(false);
+  const [isPlanning, setIsPlanning] = useState(false);
+  const [generatedPlan, setGeneratedPlan] = useState<DisplayPlan | null>(null);
+  const plan: DisplayPlan =
+    generatedPlan ?? getReelPlan(profile.niche, index, setup, alternate);
+
+  async function requestPlan(
+    action: "new" | "adapt",
+    setupText: string,
+    currentIdea?: DisplayPlan,
+    alternatePlan = false,
+  ) {
+    if (!useAI) return;
+    const user = auth().currentUser;
+    if (!user) {
+      setNotice("Sign in again to use AI ideas.");
+      return;
+    }
+    setIsPlanning(true);
+    setNotice("Making an idea that fits your setup…");
+    try {
+      const response = await fetch("/api/ideas/film-now", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${await user.getIdToken()}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          setup: setupText,
+          action,
+          index,
+          alternate: alternatePlan,
+          useAI: true,
+          ...(currentIdea
+            ? {
+                currentIdea: {
+                  title: currentIdea.title,
+                  script: currentIdea.script,
+                  shots: currentIdea.shots,
+                },
+              }
+            : {}),
+        }),
+      });
+      if (!response.ok) throw new Error("Idea generation failed.");
+      const result = filmNowResponseSchema.parse(await response.json());
+      setGeneratedPlan({
+        ...result.plan,
+        ...(action === "adapt" && currentIdea?.source
+          ? { source: currentIdea.source }
+          : {}),
+      });
+      setNotice(
+        result.message ??
+          (result.poweredByAI
+            ? "Your idea is ready. Check any factual claims before filming."
+            : "AI is unavailable, so Twinkle made a local idea."),
+      );
+    } catch {
+      setNotice("We couldn’t reach idea generation. Your current idea is still here.");
+    } finally {
+      setIsPlanning(false);
+    }
+  }
 
   function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSetup(parseFilmingSetup(constraint, profile.format));
-    setIndex(0);
+    const nextSetup = parseFilmingSetup(constraint, profile.format);
+    setSetup(nextSetup);
     setAlternate(false);
-    setNotice("Your Reel plan is ready.");
+    setGeneratedPlan(null);
+    setNotice(useAI ? "" : "Your local Reel plan is ready.");
+    void requestPlan("new", constraint);
   }
 
   function shortcut(value: string) {
@@ -52,18 +127,43 @@ export function TodayPlanner({
     setConstraint(next);
     setSetup(parseFilmingSetup(next, profile.format));
     setAlternate(false);
-    setNotice("Your Reel plan is ready.");
+    setGeneratedPlan(null);
+    setNotice(useAI ? "" : "Your local Reel plan is ready.");
+    void requestPlan("new", next);
   }
 
   function adapt() {
     const next = parseFilmingSetup(constraint, profile.format);
-    if (JSON.stringify(next) === JSON.stringify(setup))
+    const isSameSetup = JSON.stringify(next) === JSON.stringify(setup);
+    const currentPlan = plan;
+    if (isSameSetup)
       setAlternate(!alternate);
     else {
       setSetup(next);
       setAlternate(false);
     }
-    setNotice("Your setup has been adapted. The topic stays the same.");
+    if (useAI) {
+      void requestPlan(
+        "adapt",
+        constraint,
+        currentPlan,
+        isSameSetup ? !alternate : false,
+      );
+    } else {
+      const adapted = getReelPlan(
+        profile.niche,
+        index,
+        isSameSetup ? setup : next,
+        isSameSetup ? !alternate : false,
+      );
+      setGeneratedPlan({
+        ...adapted,
+        title: currentPlan.title,
+        script: currentPlan.script,
+        source: currentPlan.source,
+      });
+      setNotice("Your setup has been adapted. The topic stays the same.");
+    }
   }
 
   function makeVideo() {
@@ -107,7 +207,7 @@ export function TodayPlanner({
             value={constraint}
             onChange={(event) => setConstraint(event.target.value)}
           />
-          <Button type="submit">
+          <Button type="submit" disabled={isPlanning}>
             Get my Reel plan <ArrowRight />
           </Button>
         </div>
@@ -116,6 +216,7 @@ export function TodayPlanner({
             type="button"
             variant="outline"
             size="sm"
+            disabled={isPlanning}
             onClick={() => shortcut("Too loud to record")}
           >
             Too loud to record
@@ -124,6 +225,7 @@ export function TodayPlanner({
             type="button"
             variant="outline"
             size="sm"
+            disabled={isPlanning}
             onClick={() => shortcut("I already have clips")}
           >
             I already have clips
@@ -132,6 +234,7 @@ export function TodayPlanner({
             type="button"
             variant="outline"
             size="sm"
+            disabled={isPlanning}
             onClick={() => shortcut("I have two minutes")}
           >
             I have two minutes
@@ -141,6 +244,20 @@ export function TodayPlanner({
           The planner can use your time, seating, noise, location and existing
           clips.
         </p>
+        <label className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-primary"
+            checked={useAI}
+            disabled={isPlanning}
+            onChange={(event) => setUseAI(event.target.checked)}
+          />
+          <span>
+            Use OpenRouter AI. Twinkle sends your niche, format, language and
+            structured filming constraints. When adapting, it also sends the
+            current idea. Your exact setup note stays in Twinkle.
+          </span>
+        </label>
       </form>
       {draft && (
         <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-primary bg-secondary p-4">
@@ -231,7 +348,7 @@ export function TodayPlanner({
               <Button onClick={makeVideo}>
                 Make this video <ArrowRight />
               </Button>
-              <Button variant="outline" onClick={adapt}>
+              <Button variant="outline" onClick={adapt} disabled={isPlanning}>
                 Adapt this idea
               </Button>
               <Button variant="ghost" asChild>
@@ -240,8 +357,8 @@ export function TodayPlanner({
                 </Link>
               </Button>
             </div>
-            <p className="text-sm text-muted-foreground" role="status">
-              {notice}
+            <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
+              {isPlanning ? "Generating… " : ""}{notice}
             </p>
           </div>
         </section>

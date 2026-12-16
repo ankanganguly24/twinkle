@@ -162,6 +162,16 @@ Revoke an owned pairing grant and schedule cleanup of a pending upload. Returns 
 
 ## GET
 
+### GET · AI ideas and discovery
+
+#### `GET /api/ideas/search`
+
+Search YouTube for popular, embeddable short videos published in the last 30 days. Requires a verified Firebase bearer token or API session and an onboarded profile. The optional `q` is at most 120 characters on one line. Unknown or repeated parameters are rejected. The owner's saved niche and keyword go to YouTube. With both provider keys present and AI quota available, Twinkle sends the niche, query and bounded public video metadata to paid Perplexity Decider V1.2. It asks one choice question and orders candidates by the returned probabilities. Profile notes and account identifiers are excluded.
+
+Returns `200` with `youtubeAvailable`, `ranking` (`perplexity` or `youtube`), and `youtube` (up to ten results, best match first). When AI is unavailable or quota is exhausted, the results retain YouTube's view order. Without `YOUTUBE_API_KEY`, the list is empty and `youtubeAvailable` is false. A result includes ID, title, description, channel, publish date, thumbnail and the YouTube watch link. YouTube's duration filter includes videos under four minutes. Provider searches are limited to 10 per owner and 70 globally per UTC day. Ranking also uses the shared OpenRouter quota.
+
+`400` means an invalid or repeated query parameter, `401` means a missing or invalid session, `409` means onboarding is incomplete, `429` means a provider limit was reached, and `502` or `503` indicate provider or server configuration failure.
+
 ### `GET /api/auth/me`
 
 Returns the signed-in user's identity and profile. Send the session cookie from sign-in or `Authorization: Bearer <Firebase ID token>`. When supplied, the Authorization header takes precedence. The route derives the profile UID from Firebase and applies the Firestore owner rule. The request has no body.
@@ -171,6 +181,20 @@ Returns the signed-in user's identity and profile. Send the session cookie from 
 `401` means the session is missing, invalid or denied. `429` means Firebase throttled the request. `502` and `503` indicate a provider or configuration failure.
 
 ## POST
+
+### POST · AI ideas and discovery
+
+#### `POST /api/ideas/film-now`
+
+Create or adapt one idea for the signed-in creator. Requires a verified Firebase bearer token or API session and a same-origin request. The server reads the caller's profile through the Firebase owner rule. Send JSON with `setup` (up to 500 characters), optional `action` (`new` or `adapt`, default `new`), `index` (0–2, default 0), `alternate` (default false, selects the alternative local filming treatment), `useAI` (default false), and `currentIdea` for `adapt` (`title`, `script` and 1–4 `shots`). Returns `200` with `{ "plan": { "title", "script", "shots", "why", "source?" }, "poweredByAI": boolean, "message?": string }`.
+
+When `useAI` is true, Twinkle requires `OPENROUTER_API_KEY` and sends only the creator's niche, format, language and parsed filming constraints to OpenRouter. An adaptation also sends the current idea. It uses `openai/gpt-4.1-mini`, caps completion length and allows at most 10 AI requests per owner per UTC day and 40 globally per day. The raw setup note and optional profile notes stay in Twinkle. If AI is unconfigured, the provider fails, or the rate counter store is unavailable, the route returns the local plan with `poweredByAI: false`. `400` means invalid input, `401` means an invalid session, `403` means a disallowed origin, `409` means onboarding is incomplete, `413` means the body exceeds 8 KiB, `415` means JSON content type is missing, `429` means a provider limit was reached and `502` or `503` indicate an account service or server configuration failure.
+
+#### `POST /api/ideas/inspiration`
+
+Create an original idea from a public YouTube Shorts or Instagram Reel link and the creator's own notes. Requires a verified Firebase bearer token or API session, same-origin request, onboarding and explicit `consent: true`. Send `{ "sourceUrl": "https://www.youtube.com/shorts/…", "creatorNotes": "…", "consent": true }`. YouTube links may use `/shorts/{id}` or `/watch?v={id}`. Instagram paths must be `/reel/{id}`. Notes must be 10–1,000 characters. Returns `200` with canonical `sourceUrl`, `platform`, `analysis` (hook, structure, original angle, title, script and shots), `poweredByAI` (boolean), and `inspectedVideo: false`.
+
+Twinkle does not fetch or download the linked video. With consent, it sends the creator's notes and profile niche, format and language to OpenRouter; it does not send the source URL. OpenRouter is optional and uses paid GPT-4.1 Mini for drafting. The same 10-per-owner and 40-global daily AI limits apply. If AI is unavailable, runs out of quota, or returns an invalid response, Twinkle returns an editable local brief with `poweredByAI: false`. `400` means invalid input or unsupported URL, `401` means an invalid session, `403` means a disallowed origin, `409` means onboarding is incomplete, `413` means the body exceeds 8 KiB, and `415` means JSON content type is missing. Account services may also return `429`, `502` or `503`.
 
 ### `POST /api/auth/sign-in`
 

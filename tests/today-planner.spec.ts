@@ -39,7 +39,7 @@ test("Today uses the profile and filming setup through adaptation and editing", 
   await page.getByRole("button", { name: "Make this video" }).click();
   await expect(page).toHaveURL("/dashboard/editor?brief=1");
   await page.getByText("View your script before recording").click();
-  await expect(page.getByText(/One thing I wish I’d packed/, { exact: false })).toBeVisible();
+  await expect(page.getByText(/One thing I wish I’d packed for my last trip was/)).toBeVisible();
   await page.locator('input[type="file"]').setInputFiles("public/squat-demo.mp4");
   await page.getByRole("button", { name: "Continue to editor" }).click();
   await page.getByRole("tab", { name: "Script" }).click();
@@ -55,7 +55,9 @@ test("Today uses the profile and filming setup through adaptation and editing", 
     .fill("New gym members");
   await page.getByLabel("Creator focus").selectOption("Fitness");
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("status")).toContainText("Profile updated");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Profile updated." }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Today", exact: true }).first().click();
   await expect(
     page.getByRole("heading", {

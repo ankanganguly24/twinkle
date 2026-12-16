@@ -177,7 +177,9 @@ export function getReelPlan(
     setup.minutes <= 2 && !setup.existing
       ? [
           alternate
-            ? "Frame one close-up of a note or object and record a short voiceover or add text."
+            ? setup.silent
+              ? "Frame one close-up of a note or object and put the opening line on screen."
+              : "Frame one close-up of a note or object and record a short voiceover."
             : setup.seated
               ? "Stay seated and frame one short take."
               : "Frame one short take on a steady phone.",

@@ -1,19 +1,18 @@
 # Twinkle API backlog
 
-Proposed endpoints for turning Twinkle's creator brief and footage into an editable, exportable short. The [API reference](api.md) documents shipped endpoints. When an endpoint ships, move its contract into that reference in the same change.
+Proposed API work for Twinkle's creator workflow. The [API reference](api.md) documents shipped endpoints. When an endpoint ships, move its contract into that reference in the same change.
 
-## Build order
+## Selected delivery plan
 
-| Phase | What ships | Depends on |
+Phases 1–3 provide the saved-project, media/job and editable-export foundation. The remaining selected work is AI ideas and discovery first, then AI editing as the final phase. Stop this plan after Phase 5; anything else can be planned later.
+
+| Phase | What ships | Status |
 | --- | --- | --- |
-| [1. Saved projects](#1-saved-projects) | Save, reopen, organize and duplicate a creator's edit briefs. | Existing Firebase authentication |
-| [2. Private uploads and jobs](#2-private-uploads-and-jobs) | Upload and play private footage, track processing, enforce quotas and delete expired media after seven days. | Phase 1 |
-| [3. Editable drafts and export](#3-editable-drafts-and-export) | Edit captions, cuts and audio, preview saved revisions and download an MP4. | Phases 1–2 |
-| [4. AI editing agent and templates](#4-ai-editing-agent-and-templates) | Generate an editable first cut from an original Twinkle template, revise it in chat and export it. | Phases 2–3 |
-| [5. Film Now and source discovery](#5-film-now-and-source-discovery) | Get a filmable idea from the current setup, adapt it, save the script and turn it into a project. | Phase 1 for projects and Phase 2 for async jobs and quotas |
-| [6. Advanced AI editing](#6-advanced-ai-editing) | Promote long-video highlights into shorts, import reusable styles and preview optional generated media. | Phases 2–4 |
-
-Phase 5 can be built in parallel with the editor once projects and jobs are ready. Twinkle owns the API contracts and workflow.
+| [1. Saved projects](#1-saved-projects) | Save, reopen, organize and duplicate edit briefs. | Foundation implemented |
+| [2. Private uploads and jobs](#2-private-uploads-and-jobs) | Upload, process, enforce quotas and expire media after seven days. | Foundation implemented; provider and scheduler release checks remain |
+| [3. Editable drafts and export](#3-editable-drafts-and-export) | Edit captions, cuts and audio, preview revisions and download an MP4. | API foundation implemented; production render runtime remains |
+| [4. AI ideas and discovery](#4-ai-ideas-and-discovery) | Make setup-aware ideas, find YouTube short-form candidates and turn creator notes into an original inspiration brief. | Current phase |
+| [5. AI editing and templates](#5-ai-editing-and-templates-final-phase) | Use original templates and an editing agent to propose, revise, preview and export a cut. | Final phase |
 
 ## Shared API contracts
 
@@ -53,15 +52,15 @@ Build the shared `POST /api/projects/{projectId}/processing-jobs` contract in Ph
 | --- | --- | --- |
 | `transcribe` | 3 | Word timestamps, language detection, confidence, and speaker labels when available. |
 | `generate_captions` | 3 | Editable, styled captions based on the transcript with optional emphasis or emoji suggestions. |
-| `translate_captions` | 6 | A separate translated track that retains reviewable timing. |
-| `detect_scenes` | 6 | Reviewable scene ranges and keyframes. |
+| `translate_captions` | Deferred | A separate translated track that retains reviewable timing. |
+| `detect_scenes` | 5 | Reviewable scene ranges and keyframes for AI editing. |
 | `suggest_cuts` | 3 | Separate suggestions for pauses, fillers, stumbles, repeated takes and moving the hook forward. Each cut can be applied or restored independently. |
 | `clean_audio` | 3 | A derived speech track with configurable noise reduction and level normalization. |
-| `suggest_b_roll` | 4 | Licensed or creator-owned cutaway suggestions aligned to transcript words or source ranges. Return candidate anchors when a phrase matches several times. |
-| `suggest_effects` | 4 | Optional punch-ins, reframing, transitions, timed overlays and effects suggestions. |
-| `suggest_soundtrack` | 4 | Suitable cleared tracks, speech ducking and optional beat markers for silent footage. |
-| `generate_thumbnail` | 6 | Thumbnail options based on a validated frame, transcript, title or approved brand assets. |
-| `generate_copy` | 5 | Selectable hooks, titles, scripts and calls to action for the creator's video. |
+| `suggest_b_roll` | 5 | Licensed or creator-owned cutaway suggestions aligned to transcript words or source ranges. Return candidate anchors when a phrase matches several times. |
+| `suggest_effects` | 5 | Optional punch-ins, reframing, transitions, timed overlays and effects suggestions. |
+| `suggest_soundtrack` | 5 | Suitable cleared tracks, speech ducking and optional beat markers for silent footage. |
+| `generate_thumbnail` | Deferred | Thumbnail options based on a validated frame, transcript, title or approved brand assets. |
+| `generate_copy` | 4–5 | Selectable hooks, titles, scripts and calls to action for the creator's video. |
 
 ### Usage limits
 
@@ -114,8 +113,28 @@ All 32 HTTP operations are implemented on the Phase 3 branch. See [API contracts
 Caption-track updates can apply atomic operations to selected cues for visibility, placement, style and reset. Keep transcript review and render completion as separate states.
 
 **Done when** one uploaded clip can go through a known edit with timed captions, restorable trims and audio adjustments, then preview and export as a 9:16 MP4 from a selected revision. Verify that an old revision still renders correctly after a new edit and that an expired export loses download access.
+## 4. AI ideas and discovery
 
-## 4. AI editing agent and templates
+### Dashboard · What can you film right now?
+
+Use the owner's Firebase profile and current filming setup. The raw setup note remains in Twinkle and is reduced to structured constraints before an optional OpenRouter request. Search sends only niche and topic keywords to YouTube. Creator notes are sent to OpenRouter only after explicit consent; the linked source video is never fetched or sent.
+
+Return one idea with a short script, two to four shots and why it fits. Keep the local library usable when OpenRouter is missing. **Adapt this idea** keeps the topic while changing the filming setup. The dashboard can hand the resulting brief to the current editor session.
+
+| Method | Path | Implemented contract |
+| --- | --- | --- |
+| POST | `/api/ideas/film-now` | Return a local idea or, with explicit AI opt-in, use OpenRouter to generate/adapt one for parsed setup constraints. |
+| GET | `/api/ideas/search` | Search the official YouTube API for embeddable videos under four minutes. These are candidates, not verified Shorts. |
+| POST | `/api/ideas/inspiration` | Accept a public YouTube Shorts or Instagram Reel link and creator notes; with consent, return an original idea based on the notes only. |
+
+
+- **YouTube.** The official short-duration filter returns videos shorter than four minutes; it does not guarantee Shorts-only results. Keep the API key server-side, use the official embed for playback, and do not download videos. [YouTube video search](https://developers.google.com/youtube/data/reference/rest/v3/search/list)
+- **Instagram.** Search discovery is not enabled. Accept a creator-supplied public Reel link and base AI suggestions only on creator notes. Do not scrape or download Instagram media.
+
+**Done when** setup-aware local ideas always work, opted-in AI ideas adapt without losing the topic, YouTube results show their short-form limitation clearly, and a consented notes-based inspiration brief opens in the editor. Persistent scripts, source saving and Instagram feed discovery remain deferred.
+
+
+## 5. AI editing and templates (final phase)
 
 Twinkle's Auto Edit begins with a template gallery. Each original template includes a preview made from cleared footage and defines the full edit treatment. Start with **Fast Fitness Tip**, then add **Clean Talking Head** and **Silent Demo**. Keep template versions immutable so an existing draft can reproduce the same choices. [Submagic Auto Edit workflow](https://care.submagic.co/en/article/how-to-use-ai-auto-edit-in-submagic-gaxw7t/)
 
@@ -140,50 +159,12 @@ Support one short English talking-to-camera fitness clip in 9:16. The first cut 
 3. **Revise in chat.** Translate a request into a previewable change against the selected revision. Ask for clarification when several cuts or phrases match. For “move the captions up and remove the music,” keep the existing cuts and sound effects. Approval creates a new revision and keeps the previous version available to restore.
 4. **Export.** Render from the selected saved revision through the existing export flow. Keep all inputs and previews subject to the seven-day cleanup policy, and give the completed export its own seven-day download window.
 
-Define the timeline schema, supported edit operations and worker job states in Phases 2 and 3. Prove the upload-to-MP4 path with a fixed edit before connecting the agent in Phase 4. Test the full flow with a clip containing a repeat and a deliberate pause, a chat edit that preserves unrelated tracks, a manual edit landing before proposal approval, a worker retry, and an expired source.
+Define the timeline schema, supported edit operations and worker job states in Phases 2 and 3. Prove the upload-to-MP4 path with a fixed edit before connecting the agent in Phase 5. Test the full flow with a clip containing a repeat and a deliberate pause, a chat edit that preserves unrelated tracks, a manual edit landing before proposal approval, a worker retry, and an expired source.
 
 **Done when** the creator can generate a first cut with **Fast Fitness Tip**, approve a chat revision, restore the prior version and export the revision they choose. Roll out the other original templates once this flow passes.
 
-## 5. Film Now and source discovery
 
-### Dashboard · What can you film right now?
-
-Start from the creator's saved focus, audience, language and preferred format. Interpret the current setup as minutes available, space, noise, seating, ability to speak, and any footage already on hand. Keep profile notes and raw setup text within Twinkle's planning service. Send only topic keywords and supported filters to source providers.
-
-Return one idea with a hook, a short spoken script or on-screen text, two to four shots, why it fits, and source links where available. Include an editable project brief so **Make this video** can use the existing `POST /api/projects` contract. **Adapt this idea** keeps the topic and source references while changing how to film it. **New idea** finds a different topic under the same setup. Keep the latest plan visible while a new request is pending.
-
-| Method | Path | Planned contract |
-| --- | --- | --- |
-| POST | `/api/ideas/film-now` | Accept a bounded setup description and optional structured constraints or source preferences. Return one owner-scoped plan or `202` with a job ID. Fall back to a reviewed library idea when source retrieval is slow, unavailable or sparse. |
-| GET | `/api/ideas/film-now/{ideaId}` | Reopen an owner's plan and its source provenance after a reload. |
-| POST | `/api/ideas/film-now/{ideaId}/adapt` | Create a variant that keeps the topic and adjusts framing, script or shots for the revised filming setup. |
-| POST | `/api/ideas/film-now/{ideaId}/alternatives` | Generate one different idea under the same constraints. Exclude recent topics and use the cached source pool when it has suitable results. |
-
-Example setup is “I’m sitting on a chair, have two minutes, and can’t speak.” Return a seated, silent plan with two shots and short overlays, plus a source link if one supports the suggestion. Use a bounded timeout, cached results and the reviewed local library so the creator can start filming even when a provider is unavailable.
-
-### Reference lookup and saved scripts
-
-| Method | Path | Planned contract |
-| --- | --- | --- |
-| POST | `/api/ideas/generations` | Suggest topics, scripts, hooks and shot plans from the creator's approved profile, niche, audience and filming setup. Attach source references where available. |
-| GET | `/api/ideas/search` | Search the reviewed library and allowed providers by keyword, platform, language, region and date. Return canonical links, display metadata, source availability and retrieval timestamps. |
-| GET | `/api/ideas/references/{referenceId}` | Return the canonical link, creator attribution where available and the source context allowed for display. |
-| POST | `/api/ideas/references` | Save an owner-supplied YouTube or public Instagram link as a reference, with optional creator notes. Validate the platform and canonical URL. Apply each provider's display and data-use rules. |
-| POST | `/api/ideas/references/{referenceId}/analyses` | Queue a breakdown of the hook, pacing and structure from source material cleared for analysis or creator-provided notes. Let the creator use the analysis in the existing ideas generation request to produce an original script. |
-| GET | `/api/scripts` | List saved creator scripts with search and revision summaries. |
-| POST | `/api/scripts` | Save an original script or an approved generated draft with its language and source references. |
-| GET | `/api/scripts/{scriptId}` | Retrieve an owned script and its revision or translation references. |
-| PATCH | `/api/scripts/{scriptId}` | Update a script's title, hook or body against its current revision. |
-| DELETE | `/api/scripts/{scriptId}` | Remove a saved script. Existing projects retain the version they imported. |
-| POST | `/api/scripts/{scriptId}/translations` | Queue a separate translation for review. Pass an approved script revision into an edit brief or consented avatar generation. |
-| GET | `/api/jobs/{jobId}` | Return status for jobs created outside a project, such as a Film Now request, reference analysis or script translation. Keep access scoped to the caller. |
-
-- **YouTube first.** Query the YouTube Data API by topic, language, region and recency. Favor short videos and label a result as a Short only when that classification is supported by the source. Use links and display metadata as references, with original Twinkle scripts. [YouTube video search](https://developers.google.com/youtube/data/reference/rest/v3/search/list)
-- **Instagram in two steps.** Start with reviewed or creator-pasted public Reel links. Use official embeds for display, and base planning on Twinkle's reviewed notes or the creator's notes. Add a limited approved-hashtag adapter once Meta grants the appropriate access and the use case meets its terms. Keep Instagram embed metadata and media out of the generation pipeline. [Instagram embeds](https://developers.facebook.com/documentation/instagram-platform/oembed) · [Instagram hashtag search requirements](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-hashtag-search)
-
-**Done when** the dashboard returns an idea that fits the creator's setup, cites available sources, adapts without losing the topic, and opens as an editable project. Verify that source-provider timeouts still produce a reviewed fallback idea and that saved scripts can be reopened.
-
-## 6. Advanced AI editing
+## Deferred beyond the selected plan
 
 Build long-video highlights first. Reuse the timeline, jobs and previews from earlier phases so a selected highlight opens in the same editor and exports through the same workflow. Add reference-based style suggestions and optional media generation after highlight promotion works.
 
@@ -197,4 +178,4 @@ Build long-video highlights first. Reuse the timeline, jobs and previews from ea
 
 Require explicit consent for voice or likeness generation or transformation. Link generated outputs to their source and provider. Let creators preview and approve generated media before it becomes part of an export.
 
-**Done when** a creator can turn a highlight into a short, apply a reviewed style suggestion, and preview and approve optional generated media. Verify that highlights and generated assets respect project ownership, quotas, consent and seven-day cleanup.
+These APIs are outside the selected plan. Revisit them after the final AI editing phase only if the product scope expands.

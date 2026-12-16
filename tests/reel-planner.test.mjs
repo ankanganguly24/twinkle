@@ -40,6 +40,8 @@ test("adaptation keeps the topic and changes the setup", () => {
   const adapted = getReelPlan("Travel", 0, setup, true);
   assert.equal(plan.title, adapted.title);
   assert.notDeepEqual(plan.shots, adapted.shots);
+  assert.match(adapted.shots[0], /on screen/);
+  assert.doesNotMatch(adapted.shots.join(" "), /voiceover/);
   assert.equal(plan.scriptLabel, "Words for the screen");
   assert.notEqual(getReelPlan("Travel", 1, setup).title, plan.title);
 });

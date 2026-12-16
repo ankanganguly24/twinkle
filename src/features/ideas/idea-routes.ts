@@ -1,0 +1,229 @@
+import "server-only";
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import {
+  AccountApiError,
+  getOwnAccount,
+} from "@/features/account/firebase-api";
+import { getSessionToken, sameOrigin } from "@/features/account/auth-routes";
+import { getReelPlan, parseFilmingSetup } from "@/features/studio/reel-planner";
+import { consumeIdeaProviderRequest } from "./idea-limits";
+import {
+  filmNowInputSchema,
+  ideaSearchInputSchema,
+  inspirationInputSchema,
+} from "./ideas-schema";
+import {
+  adaptIdeaWithOpenRouter,
+  analyzeInspirationWithOpenRouter,
+  generateIdeaWithOpenRouter,
+} from "./ideas-provider";
+import { IdeaApiError } from "./idea-routes-error";
+import { searchYoutubeShortCandidates } from "./youtube-discovery";
+import { normalizeInspirationSource } from "./source-links";
+import { rankTrendingVideos } from "./trend-ranking";
+import { trendResultLimit } from "./trend-order";
+import { createLocalInspiration } from "./local-inspiration";
+
+const headers = { "Cache-Control": "no-store" };
+
+function reply(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers });
+}
+
+function errorReply(error: unknown) {
+  if (error instanceof IdeaApiError || error instanceof AccountApiError)
+    return reply({ error: error.message }, error.status);
+  return reply({ error: "Idea discovery is temporarily unavailable." }, 503);
+}
+
+async function readJson(request: NextRequest): Promise<unknown> {
+  if (
+    request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !==
+    "application/json"
+  ) {
+    throw new IdeaApiError(415, "Use application/json.");
+  }
+  const reader = request.body?.getReader();
+  if (!reader) throw new IdeaApiError(400, "Missing request body.");
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    size += chunk.value.byteLength;
+    if (size > 8192) {
+      await reader.cancel();
+      throw new IdeaApiError(413, "Request is too large.");
+    }
+    chunks.push(chunk.value);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new IdeaApiError(400, "Invalid JSON.");
+  }
+}
+
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (!result.success) throw new IdeaApiError(400, "Invalid request fields.");
+  return result.data;
+}
+
+async function ownProfile(request: NextRequest) {
+  const account = await getOwnAccount(getSessionToken(request));
+  if (!account.profile)
+    throw new IdeaApiError(409, "Complete your creator profile first.");
+  return { uid: account.user.uid, profile: account.profile };
+}
+
+export async function handleFilmNow(request: NextRequest) {
+  try {
+    if (!sameOrigin(request)) throw new IdeaApiError(403, "Origin not allowed.");
+    const { uid, profile } = await ownProfile(request);
+    const input = parse(filmNowInputSchema, await readJson(request));
+    const setup = parseFilmingSetup(input.setup, profile.format);
+    const fallback = getReelPlan(
+      profile.niche,
+      input.index,
+      setup,
+      input.alternate,
+    );
+
+    const current = input.action === "adapt" ? input.currentIdea : undefined;
+    const localPlan =
+      current && current.title !== fallback.title
+        ? {
+            title: current.title,
+            script: current.script,
+            shots: [
+              setup.existing
+                ? "Choose an existing clip that introduces your idea."
+                : setup.seated
+                  ? "Set your phone at eye level and frame the opening from your seat."
+                  : "Pick one steady angle and frame your opening.",
+              setup.silent || setup.existing
+                ? "Use the main line as on-screen text and finish with your takeaway."
+                : "Deliver the opening and takeaway in one take.",
+            ],
+            why: `This uses a single setup and fits within ${setup.minutes} minutes.`,
+          }
+        : fallback;
+
+    if (!input.useAI || !process.env.OPENROUTER_API_KEY)
+      return reply({
+        plan: localPlan,
+        poweredByAI: false,
+        message: input.useAI
+          ? "AI is unavailable right now. Here’s a local plan."
+          : "Your local plan is ready.",
+      });
+
+    try {
+      await consumeIdeaProviderRequest(uid, "openrouter");
+    } catch (error) {
+      if (error instanceof IdeaApiError) throw error;
+      return reply({
+        plan: localPlan,
+        poweredByAI: false,
+        message: "AI is unavailable right now. Here’s a local plan.",
+      });
+    }
+    const generated = current
+      ? await adaptIdeaWithOpenRouter(profile, setup, current)
+      : await generateIdeaWithOpenRouter(profile, setup, fallback.title);
+
+    if (!generated)
+      return reply({
+        plan: localPlan,
+        poweredByAI: false,
+        message: "AI is unavailable right now. Here’s a local plan.",
+      });
+    return reply({ plan: { ...generated }, poweredByAI: true });
+  } catch (error) {
+    return errorReply(error);
+  }
+}
+
+export async function handleIdeaSearch(request: NextRequest) {
+  try {
+    const { uid, profile } = await ownProfile(request);
+    const params = request.nextUrl.searchParams;
+    if (
+      new Set(params.keys()).size !== [...params.keys()].length ||
+      [...params.keys()].some((key) => key !== "q")
+    ) {
+      throw new IdeaApiError(400, "Use one q query parameter.");
+    }
+    const queryInput = parse(
+      ideaSearchInputSchema,
+      Object.fromEntries(params),
+    );
+    const query = queryInput.q;
+    const youtubeConfigured = Boolean(process.env.YOUTUBE_API_KEY);
+    if (!youtubeConfigured)
+      return reply({
+        youtube: [],
+        youtubeAvailable: false,
+        ranking: "youtube",
+        message: "YouTube discovery needs a server-side YouTube Data API key.",
+      });
+
+    await consumeIdeaProviderRequest(uid, "youtube");
+    const candidates = await searchYoutubeShortCandidates(query, profile);
+    let canRank = false;
+    if (process.env.OPENROUTER_API_KEY && candidates.length > 1) {
+      try {
+        await consumeIdeaProviderRequest(uid, "openrouter");
+        canRank = true;
+      } catch {
+        // Preserve YouTube results when the shared AI quota cannot be reserved.
+      }
+    }
+    const result = canRank
+      ? await rankTrendingVideos(candidates, profile.niche, query)
+      : { youtube: candidates.slice(0, trendResultLimit), ranking: "youtube" };
+    return reply({ ...result, youtubeAvailable: true });
+  } catch (error) {
+    return errorReply(error);
+  }
+}
+
+export async function handleInspiration(request: NextRequest) {
+  try {
+    if (!sameOrigin(request)) throw new IdeaApiError(403, "Origin not allowed.");
+    const { uid, profile } = await ownProfile(request);
+    const input = parse(inspirationInputSchema, await readJson(request));
+    const source = normalizeInspirationSource(input.sourceUrl);
+    if (!source)
+      throw new IdeaApiError(400, "Use a public YouTube video or Instagram Reel link.");
+    let canUseAI = false;
+    if (process.env.OPENROUTER_API_KEY) {
+      try {
+        await consumeIdeaProviderRequest(uid, "openrouter");
+        canUseAI = true;
+      } catch (error) {
+        if (error instanceof IdeaApiError && error.status !== 429) throw error;
+      }
+    }
+    const generated = canUseAI
+      ? await analyzeInspirationWithOpenRouter({
+          niche: profile.niche,
+          format: profile.format,
+          language: profile.language,
+          platform: source.platform,
+          creatorNotes: input.creatorNotes,
+        })
+      : null;
+    return reply({
+      sourceUrl: source.canonicalUrl,
+      platform: source.platform,
+      analysis: generated ?? createLocalInspiration(profile, input.creatorNotes),
+      poweredByAI: generated !== null,
+      inspectedVideo: false,
+    });
+  } catch (error) {
+    return errorReply(error);
+  }
+}
