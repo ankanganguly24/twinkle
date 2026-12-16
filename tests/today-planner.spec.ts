@@ -37,7 +37,12 @@ test("Today uses the profile and filming setup through adaptation and editing", 
   await page.getByRole("button", { name: "I have two minutes" }).click();
   await expect(idea.getByText(/one short take/)).toBeVisible();
   await page.getByRole("button", { name: "Make this video" }).click();
-  await expect(page).toHaveURL("/dashboard/editor");
+  await expect(page).toHaveURL("/dashboard/editor?brief=1");
+  await page.getByText("View your script before recording").click();
+  await expect(page.getByText(/One thing I wish I’d packed/, { exact: false })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles("public/squat-demo.mp4");
+  await page.getByRole("button", { name: "Continue to editor" }).click();
+  await page.getByRole("tab", { name: "Script" }).click();
   await expect(page.getByLabel("What to say")).toHaveValue(
     /One thing I wish I’d packed/,
   );
@@ -69,6 +74,9 @@ test("Today uses the profile and filming setup through adaptation and editing", 
     page.getByRole("heading", { name: "What to say" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Make this video" }).click();
+  await page.locator('input[type="file"]').setInputFiles("public/squat-demo.mp4");
+  await page.getByRole("button", { name: "Continue to editor" }).click();
+  await page.getByRole("tab", { name: "Script" }).click();
   await expect(page.getByLabel("What to say")).toHaveValue(/bodyweight squat/);
   await page.getByLabel("What to say").fill("My own edited script");
   await page.getByText("Why this idea?").click();

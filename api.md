@@ -14,7 +14,7 @@ Errors return an error string. Statuses include 400 for invalid input, 401 for i
 
 #### `GET /api/projects`
 
-List project summaries. Query fields are limit (1–50, default 20), cursor, folderId, status (draft or archived), sort (recent or title), and search (title prefix, requires sort=title). Returns 200 with projects and nextCursor. Reuse the same filters with the cursor.
+List project summaries. Query fields are limit (1–50, default 20), cursor, folderId, status (draft or archived), sort (recent or title), and search (title prefix, requires sort=title). Returns 200 with projects and nextCursor. Each summary includes hasBrief, a boolean indicating whether a brief is saved. Reuse the same filters with the cursor.
 
 #### `GET /api/projects/{projectId}`
 
@@ -112,7 +112,7 @@ Reserve a private file with size in bytes, type, purpose (source, audio or image
 
 #### `POST /api/projects/{projectId}/uploads/{uploadId}/complete`
 
-Confirm a verified callback has registered the upload. Returns 200 with media metadata or 409 while awaiting the callback. No body.
+For the project owner, confirm a verified callback has registered the upload. Returns 200 with media metadata or 409 while awaiting the callback. No body. If FFPROBE_PATH is configured and inspection is pending, the response also schedules the existing inspection job. The maintenance worker can resume interrupted jobs.
 
 #### `POST /api/projects/{projectId}/imports`
 
@@ -120,7 +120,7 @@ Import a rights-confirmed file from an exact HTTPS host in MEDIA_IMPORT_HOSTS. S
 
 #### `POST /api/projects/{projectId}/processing-jobs`
 
-Send `assetId` and `operation`. For `inspect_media` this returns the existing job ID. For `transcribe`, `generate_captions`, `suggest_cuts` or `clean_audio`, supply an Idempotency-Key and optionally a revisionId and options. These operations work on the source clip. Caption and cut proposals require its transcript and return 409 if missing. Options include style, emphasis, emoji, noiseReduction (0–1) and normalize. Returns 202 with jobId and exportId for new operations. Read results through the export detail route. Review the proposed track before applying it with PUT. Missing runtime configuration returns 503, invalid fields 400, missing sources 404, unavailable sources 409 or 410 and rate limits 429.
+Send `assetId` and `operation`. For `inspect_media` this returns the existing owned job ID and schedules pending inspection when FFPROBE_PATH is configured. For `transcribe`, `generate_captions`, `suggest_cuts` or `clean_audio`, supply an Idempotency-Key and optionally a revisionId and options. These operations work on the source clip. Caption and cut proposals require its transcript and return 409 if missing. Options include style, emphasis, emoji, noiseReduction (0–1) and normalize. Returns 202 with jobId and exportId for new operations. Transcription and caption generation also start the queued worker after the response. Read results through the export detail route. Review the proposed track before applying it with PUT. Missing runtime configuration returns 503, invalid fields 400, missing sources 404, unavailable sources 409 or 410 and rate limits 429.
 
 #### `POST /api/projects/{projectId}/jobs/{jobId}/cancel`
 
@@ -284,7 +284,7 @@ Render a playable preview for a particular revision or the original footage. Sen
 
 #### `POST /api/projects/{projectId}/exports`
 
-Render a specific saved revision as an MP4 with optional burned-in captions, a clean or music-free video, SRT or VTT, a subtitle overlay, or a thumbnail. Send revisionId, format (mp4, thumbnail, overlay, srt or vtt), resolution (360p, 720p or 1080p), fps (24, 25, 30 or 60), preset (draft, standard or quality), optional trackId and boolean burnCaptions, clean and musicFree. Only revisionId is required. Returns 202 with jobId, exportId and state.
+Render a specific saved revision as an MP4 with optional burned-in captions, a clean or music-free video, SRT or VTT, a subtitle overlay, or a thumbnail. Send revisionId, format (mp4, thumbnail, overlay, srt or vtt), resolution (360p, 720p or 1080p), fps (24, 25, 30 or 60), preset (draft, standard or quality), optional trackId and boolean burnCaptions, clean and musicFree. Only revisionId is required. Returns 202 with jobId, exportId and state. Thumbnail exports also start the queued worker after the response.
 
 #### `POST /api/projects/{projectId}/captions/imports`
 

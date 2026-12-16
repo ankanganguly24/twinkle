@@ -1,5 +1,5 @@
 import "server-only";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getSessionToken, sameOrigin } from "../account/auth-routes";
 import { getIdentity, AccountApiError } from "../account/firebase-api";
@@ -15,15 +15,19 @@ import {
   MAX_STORAGE,
   checkSecret,
 } from "./media-store";
-import { enqueue } from "../editor/jobs";
+import { enqueue, processing, runEditorJob } from "../editor/jobs";
 import { ownedMedia, listMedia, removeMedia } from "./media-lifecycle";
-import { maintainMedia } from "./media-worker";
+import { maintainMedia, runProbe } from "./media-worker";
 import { importMedia, importSchema } from "./media-import";
 import { parse, body, key } from "../projects/project-routes";
 
 const headers = { "Cache-Control": "no-store" };
 const reply = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers });
+function scheduleProbe(jobId: string) {
+  if (process.env.FFPROBE_PATH) after(() => runProbe(jobId));
+}
+
 type Action =
   | "assets"
   | "upload"
@@ -137,6 +141,7 @@ export async function handleMedia(
       if (action === "complete") {
         if (record.state === "reserved")
           throw new ProjectError(409, "Awaiting verified upload callback.");
+        if (record.state === "processing" && record.jobId) scheduleProbe(record.jobId);
         return reply(publicMedia(item, record));
       }
       if (record.state !== "ready" || !record.key)
@@ -157,11 +162,13 @@ export async function handleMedia(
     }
     if (action === "process") {
       const payload = await body(request);
-      if (payload?.operation !== "inspect_media")
-        return reply(
-          await enqueue(uid, project, payload, key(request), "process"),
-          202,
-        );
+      if (payload?.operation !== "inspect_media") {
+        const input = parse(processing, payload);
+        const job = await enqueue(uid, project, input, key(request), "process");
+        if (input.operation === "transcribe" || input.operation === "generate_captions")
+          after(() => runEditorJob(job.jobId));
+        return reply(job, 202);
+      }
       const input = parse(
         z.strictObject({
           operation: z.literal("inspect_media"),
@@ -173,6 +180,7 @@ export async function handleMedia(
       if (record.expiresAt <= Date.now())
         throw new ProjectError(410, "Media expired.");
       if (!record.jobId) throw new ProjectError(409, "Upload is not complete.");
+      if (record.state === "processing") scheduleProbe(record.jobId);
       return reply({ jobId: record.jobId }, 202);
     }
     const jobRef = db.collection("mediaJobs").doc(item);

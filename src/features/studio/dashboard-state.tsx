@@ -12,7 +12,9 @@ import type { ReelBrief } from "./reel-brief";
 export type DashboardScreen =
   | "home"
   | "editor"
-  | "projects"
+  | "project-drafts"
+  | "project-media"
+  | "project-archived"
   | "ideas"
   | "help"
   | "profile";
@@ -85,6 +87,8 @@ type DashboardState = {
   prepareBrief: (brief: ReelBrief, mode: IdeaMode) => void;
   updateBrief: (brief: ReelBrief) => void;
   files: File[];
+  projectFiles: Record<string, File[]>;
+  setProjectFiles: (projectId: string, files: File[]) => void;
   setFiles: (files: File[]) => void;
   draft: LocalDraft | null;
   directions: string;
@@ -105,6 +109,10 @@ export function DashboardProvider({
   children: React.ReactNode;
 }) {
   const [files, setFileState] = useState<File[]>([]);
+  const [projectFiles, setProjectFileState] = useState<Record<string, File[]>>({});
+  const setProjectFiles = useCallback((projectId: string, clips: File[]) => {
+    setProjectFileState((current) => ({ ...current, [projectId]: clips.slice(0, 6) }));
+  }, []);
   const [updatedAt, setUpdatedAt] = useState(0);
   const [directions, setDirections] = useState(starterDirections);
   const [ideaMode, setIdeaMode] = useState<IdeaMode>("spoken");
@@ -172,6 +180,8 @@ export function DashboardProvider({
       prepareBrief,
       updateBrief: setBrief,
       files,
+      projectFiles,
+      setProjectFiles,
       setFiles,
       draft,
       directions,
@@ -189,6 +199,8 @@ export function DashboardProvider({
       directions,
       draft,
       files,
+      projectFiles,
+      setProjectFiles,
       ideaMode,
       markPublished,
       prepareBrief,

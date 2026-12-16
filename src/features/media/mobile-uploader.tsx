@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useSyncExternalStore, useState } from "react";
 import { genUploader } from "uploadthing/client";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { normalizeSourceFile, validateSourceFile, videoTypes } from "./media-input";
 import type { MediaRouter } from "./upload-router";
 
 const { uploadFiles } = genUploader<MediaRouter>();
@@ -14,15 +15,28 @@ const claimResponse = z.object({
   endpoint: z.literal("privateMedia"),
 });
 
+function readPairingLink() {
+  try { return decodeURIComponent(window.location.hash.slice(1)); }
+  catch { return ""; }
+}
+
+function subscribeToPairingLink(callback: () => void) {
+  window.addEventListener("hashchange", callback);
+  return () => window.removeEventListener("hashchange", callback);
+}
+
 export function MobileUploader() {
-  const [grant, setGrant] = useState("");
+  const linkGrant = useSyncExternalStore(subscribeToPairingLink, readPairingLink, () => "");
+  const [manualGrant, setGrant] = useState("");
+  const grant = linkGrant || manualGrant;
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const fileError = file ? validateSourceFile(file) : null;
 
   async function upload() {
-    if (!file || !grant.trim() || busy) return;
+    if (!file || !grant.trim() || busy || fileError) return;
     setBusy(true);
     setError("");
     setStatus("");
@@ -52,6 +66,7 @@ export function MobileUploader() {
         headers: { "x-twinkle-upload-grant": token },
       });
       setStatus("Upload complete. Return to Twinkle on your other device.");
+      window.location.hash = "";
       setGrant("");
       setFile(null);
     } catch (reason) {
@@ -66,14 +81,14 @@ export function MobileUploader() {
       <div className="mx-auto grid w-[90%] max-w-xl gap-5 border bg-card p-5 md:p-8">
         <p className="kicker">Twinkle · private media</p>
         <h1 className="text-4xl">Send a clip to your project.</h1>
-        <p className="text-sm text-muted-foreground">Enter the one-time grant shown in your signed-in Projects page. It only allows one upload to that project and expires after ten minutes.</p>
-        <label className="grid gap-2 text-sm font-semibold">One-time upload grant
-          <textarea className="min-h-24 border bg-background p-3 font-mono text-xs" value={grant} onChange={(event) => setGrant(event.target.value)} autoComplete="off" />
-        </label>
+        {!linkGrant && <label className="grid gap-2 text-sm font-semibold">One-time upload grant
+          <textarea className="min-h-24 border bg-background p-3 font-mono text-xs" value={manualGrant} onChange={(event) => setGrant(event.target.value)} autoComplete="off" />
+        </label>}
         <label className="grid gap-2 text-sm font-semibold">Choose a video
-          <Input type="file" accept="video/mp4,video/quicktime,video/webm,audio/mpeg,audio/wav" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+          <Input type="file" accept={videoTypes.join(",")} onChange={(event) => { const picked = event.target.files?.[0]; setFile(picked ? normalizeSourceFile(picked) : null); }} />
         </label>
-        <Button disabled={busy || !grant.trim() || !file} onClick={() => void upload()}>{busy ? "Uploading…" : "Upload privately"}</Button>
+        <Button disabled={busy || !grant.trim() || !file || !!fileError} onClick={() => void upload()}>{busy ? "Uploading…" : "Upload privately"}</Button>
+        {fileError && <p role="alert" className="text-sm">{fileError}</p>}
         {error && <p role="alert" className="border border-primary bg-secondary p-3 text-sm">{error}</p>}
         {status && <p role="status" className="text-sm">{status}</p>}
       </div>

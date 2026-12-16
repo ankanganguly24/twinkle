@@ -30,11 +30,13 @@ const catalogResponse = z.object({
 export type SavedEdit = z.infer<typeof savedEditSchema> & { etag: string };
 export type EditorRevision = z.infer<typeof revisionsSchema>["revisions"][number];
 
-async function request<T>(
-  path: string,
-  schema: z.ZodType<T>,
-  options: RequestInit = {},
-): Promise<{ data: T; etag: string | null }> {
+export class EditorRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+async function editorFetch(path: string, options: RequestInit = {}) {
   if (!configured || !auth().currentUser) throw new Error("Sign in to use editor tools.");
   const user = auth().currentUser;
   if (!user) throw new Error("Sign in to use editor tools.");
@@ -50,8 +52,17 @@ async function request<T>(
   if (!response.ok) {
     const value: unknown = await response.json().catch(() => null);
     const parsed = z.object({ error: z.string() }).safeParse(value);
-    throw new Error(parsed.success ? parsed.data.error : "Editor request could not be completed.");
+    throw new EditorRequestError(parsed.success ? parsed.data.error : "Editor request could not be completed.", response.status);
   }
+  return response;
+}
+
+async function request<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  options: RequestInit = {},
+): Promise<{ data: T; etag: string | null }> {
+  const response = await editorFetch(path, options);
   if (response.status === 204) return { data: schema.parse(undefined), etag: response.headers.get("etag") };
   return { data: schema.parse(await response.json()), etag: response.headers.get("etag") };
 }
@@ -140,6 +151,27 @@ export async function listEditorJobs(projectId: string) {
 export async function getEditorJob(projectId: string, jobId: string) {
   return (await request(projectPath(projectId, `/exports/${encodeURIComponent(jobId)}`), objectResponse)).data;
 }
+export async function downloadEditorOutput(projectId: string, jobId: string) {
+  const path = projectPath(projectId, `/exports/${encodeURIComponent(jobId)}`);
+  const detail = (await request(path, z.object({ downloadUrl: z.string().optional() }))).data;
+  if (!detail.downloadUrl) throw new Error("This file is not ready to download.");
+  const url = new URL(detail.downloadUrl, window.location.origin);
+  if (url.origin !== window.location.origin || url.pathname !== path ||
+    !url.searchParams.has("download") || !url.searchParams.has("until")) {
+    throw new Error("The download link is invalid.");
+  }
+  const response = await editorFetch(path + url.search, { redirect: "error" });
+  const name = /filename="(twinkle\.[a-z0-9]+)"/i.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
+  const objectUrl = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = name ?? "twinkle-export";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+}
+
 export async function getEditorCatalog() {
   return (await request("/api/editor/catalog", catalogResponse)).data;
 }
@@ -169,8 +201,9 @@ export async function getDictionary() {
 export async function updateDictionary(input: unknown) {
   return (await request("/api/dictionary", z.object({ entries: z.array(objectResponse) }), { method: "PUT", body: JSON.stringify(input) })).data;
 }
-export async function getStockMedia(search: string) {
+export async function getStockMedia(search: string, type?: "b-roll" | "image") {
   const params = new URLSearchParams({ search });
+  if (type) params.set("type", type);
   return (await request(`/api/media-library?${params}`, z.object({ assets: z.array(objectResponse) }))).data;
 }
 export async function listLibraryAssets() {

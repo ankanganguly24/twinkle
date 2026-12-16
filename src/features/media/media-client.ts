@@ -8,7 +8,7 @@ const mediaSchema = z.object({
   name: z.string(),
   size: z.number().nonnegative(),
   type: z.string(),
-  purpose: z.enum(["source", "audio"]),
+  purpose: z.enum(["source", "audio", "image"]),
   state: z.enum(["reserved", "importing", "processing", "ready", "failed", "deleting", "expired"]),
   createdAt: z.number(),
   expiresAt: z.number(),
@@ -29,7 +29,7 @@ const usageSchema = z.object({ usedBytes: z.number(), maxBytes: z.number() });
 const assetsSchema = z.object({ assets: z.array(mediaSchema), nextCursor: z.string().nullable() });
 const jobSchema = z.object({
   id: z.string(),
-  state: z.enum(["queued", "running", "completed", "failed", "canceled"]),
+  state: z.enum(["queued", "running", "completed", "succeeded", "failed", "canceled"]),
   progress: z.number().optional(),
   assetId: z.string().optional(),
   errorCode: z.string().nullable().optional(),

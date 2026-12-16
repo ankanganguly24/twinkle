@@ -10,6 +10,7 @@ const savedProjectSchema = z.object({
   status: z.enum(["draft", "archived"]),
   folderId: resourceId.nullable(),
   brief: briefSchema.nullable().optional(),
+  hasBrief: z.boolean().optional(),
   version: z.number().int().positive(),
   mediaCount: z.number().int().nonnegative().optional(),
   createdAt: z.number(),

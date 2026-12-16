@@ -112,7 +112,7 @@ export function Discovery({
                   ),
                   profile.format === "Silent vlog" ? "quiet" : "spoken",
                 );
-                router.push("/dashboard/editor");
+                router.push("/dashboard/editor?brief=1");
               }}
             >
               Make this video <ArrowRight />

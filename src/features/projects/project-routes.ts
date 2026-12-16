@@ -23,6 +23,14 @@ import {
 } from "./project-service";
 
 const headers = { "Cache-Control": "no-store" };
+function providerErrorCode(error: unknown) {
+  if (typeof error !== "object" || error === null || !("code" in error))
+    return "unknown";
+  const code = error.code;
+  return typeof code === "string" || typeof code === "number"
+    ? String(code).slice(0, 80)
+    : "unknown";
+}
 function response(data: unknown, status = 200, version?: number) {
   return NextResponse.json(data, {
     status,
@@ -165,6 +173,22 @@ export async function handleProject(
   } catch (error) {
     if (error instanceof ProjectError || error instanceof AccountApiError)
       return response({ error: error.message }, error.status);
-    return response({ error: "Project service is unavailable." }, 502);
+    if (process.env.NODE_ENV === "development")
+      console.error("Project storage request failed", {
+        code: providerErrorCode(error),
+      });
+    const localError =
+      providerErrorCode(error) === "9"
+        ? "The Firestore index for saved projects is missing or still building. Retry after the index is ready."
+        : "Local project storage needs Firebase Admin credentials for the configured Firebase project. Run gcloud auth application-default login or set GOOGLE_APPLICATION_CREDENTIALS.";
+    return response(
+      {
+        error:
+          process.env.NODE_ENV === "development"
+            ? localError
+            : "Project storage is temporarily unavailable.",
+      },
+      503,
+    );
   }
 }

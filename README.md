@@ -15,7 +15,9 @@ npm ci
 npm run dev
 ```
 
-Open [Twinkle](http://127.0.0.1:3000). No separate font installation is required. Next serves the bundled, licensed Manrope and Inter Latin variable fonts locally. No font network request is needed at build time.
+Local development uses the same configured Firebase project as production. Set the four public web app values in `.env.local`, then configure Google Application Default Credentials for the server-side project API. You can run `gcloud auth application-default login` with an account that has access to the Firebase project, or set `GOOGLE_APPLICATION_CREDENTIALS` to a service account key stored outside the repository. Open [Twinkle](http://127.0.0.1:3000). No separate font installation is required. Next serves the bundled, licensed Manrope and Inter Latin variable fonts locally. No font network request is needed at build time.
+
+Private uploads, phone pairing and link imports require an UploadThing app that supports private files. Set `UPLOADTHING_TOKEN` and `UPLOADTHING_PRIVATE_ENABLED=1` on the server only after verifying that the app supports private ACLs. Link imports also require `MEDIA_IMPORT_HOSTS`. Public uploads use the separate `UPLOADTHING_PUBLIC_ENABLED` flag and require the creator to opt in for each file.
 
 For a production build, set `TWINKLE_SITE_URL` to the public origin (for example, `https://example.com`) so social previews use the right image URL. On Vercel, the production project URL is used when this value is empty.
 

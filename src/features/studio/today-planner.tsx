@@ -81,7 +81,7 @@ export function TodayPlanner({
       ),
       setup.existing ? "existing" : setup.silent ? "quiet" : "spoken",
     );
-    router.push("/dashboard/editor");
+    router.push("/dashboard/editor?brief=1");
   }
 
   return (

@@ -6,31 +6,11 @@ import { ProjectError } from "../projects/project-service";
 import { resourceId } from "../projects/project-schema";
 import { UTApi } from "uploadthing/server";
 
-export const MAX_BYTES = 256 * 1024 * 1024;
+import { mimeSchema, uploadSchema } from "./media-input";
+export { MAX_BYTES, uploadSchema } from "./media-input";
+
 export const MAX_STORAGE = 1024 * 1024 * 1024;
 export const RETENTION = 7 * 24 * 60 * 60 * 1000;
-export const mimeSchema = z.enum([
-  "video/mp4",
-  "video/quicktime",
-  "video/webm",
-  "audio/mpeg",
-  "audio/wav",
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-]);
-export const uploadSchema = z
-  .strictObject({
-    size: z.number().int().positive().max(MAX_BYTES),
-    type: mimeSchema,
-    purpose: z.enum(["source", "audio", "image"]),
-    name: z.string().trim().min(1).max(160),
-  })
-  .refine((v) =>
-    v.purpose === "source"
-      ? v.type.startsWith("video/")
-      : v.type.startsWith(v.purpose + "/"),
-  );
 const recordSchema = z.object({
   uid: z.string(),
   projectId: resourceId,

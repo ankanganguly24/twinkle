@@ -40,23 +40,17 @@ test("planned pricing to studio with local recording", async ({
   await page.getByLabel("What can you film right now?").fill("Too loud to record");
   await page.getByRole("button", { name: "Get my Reel plan" }).click();
   await page.getByRole("button", { name: "Make this video" }).click();
-  await expect(page).toHaveURL("/dashboard/editor");
-  await page
-    .getByLabel("Upload", { exact: true })
-    .setInputFiles("public/squat-demo.mp4");
-  await expect(page.getByRole("button", { name: "Clip 1" })).toBeVisible();
+  await expect(page).toHaveURL("/dashboard/editor?brief=1");
   const transfers: string[] = [];
   page.on("request", (request) => {
     if (/\/api\/uploadthing|\/uploads(?:\?|$)/.test(request.url()))
       transfers.push(request.url());
   });
-  await expect(page.getByRole("radio", { name: "Keep on this device" })).toBeChecked();
-  await page.getByRole("radio", { name: /Allow public upload/ }).check();
-  await expect(page.getByRole("button", { name: "Upload publicly" })).toBeVisible();
-  await page.getByRole("radio", { name: "Keep on this device" }).check();
-  await expect(page.getByRole("button", { name: "Upload publicly" })).toHaveCount(0);
-  expect(transfers).toHaveLength(0);
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.locator('input[type="file"]').setInputFiles("public/squat-demo.mp4");
+  await page.getByRole("button", { name: "Continue to editor" }).click();
+  await expect(page.locator("video")).toBeVisible();
+  await page.getByRole("tab", { name: "Media" }).click();
+  await page.getByRole("button", { name: "Record a take", exact: true }).click();
   await page
     .getByRole("button", { name: "Enable camera and microphone" })
     .click();
@@ -81,8 +75,8 @@ test("planned pricing to studio with local recording", async ({
     .toBeGreaterThan(startedAt + 0.35);
   await page.getByRole("button", { name: "Stop and keep take" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Clip 2" })).toBeVisible();
-  await page.getByRole("button", { name: "Clip 1" }).click();
+  await expect(page.getByLabel("Preview source").locator("option")).toHaveCount(2);
+  expect(transfers).toHaveLength(0);
   await expect
     .poll(() =>
       page

@@ -1,6 +1,7 @@
 import "server-only";
 import { UTFile } from "uploadthing/server";
 import { z } from "zod";
+import { MAX_IMPORT_BYTES } from "./media-input";
 import { projectStore } from "../projects/project-store";
 import { ProjectError } from "../projects/project-service";
 import {
@@ -15,7 +16,7 @@ import {
 export const importSchema = z.strictObject({
   url: z.url().max(2048),
   rightsConfirmed: z.literal(true),
-  file: uploadSchema.refine((file) => file.size <= 32 * 1024 * 1024),
+  file: uploadSchema.refine((file) => file.size <= MAX_IMPORT_BYTES),
 });
 export async function importMedia(
   uid: string,

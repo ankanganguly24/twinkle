@@ -1,5 +1,5 @@
 import "server-only";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getSessionToken, sameOrigin } from "../account/auth-routes";
 import { getIdentity, AccountApiError } from "../account/firebase-api";
@@ -25,7 +25,7 @@ import {
 } from "./schema";
 import { samples } from "./stock";
 import { parseSubtitles } from "./subtitles";
-import { enqueue, exportInfo, accessAssets } from "./jobs";
+import { runEditorJob, enqueue, exportInfo, accessAssets } from "./jobs";
 const headers = { "Cache-Control": "no-store" };
 function reply(data: unknown, status = 200, version?: number) {
   return NextResponse.json(data, {
@@ -271,8 +271,12 @@ export async function editor(
     if (!parent.exists) return missing();
     const q = req.nextUrl.searchParams;
     if (action === "exports" || action === "previews") {
-      if (method === "POST")
-        return reply(await enqueue(uid, p, input, key(req), action), 202);
+      if (method === "POST") {
+        const job = await enqueue(uid, p, input, key(req), action);
+        if (action === "exports" && input?.format === "thumbnail")
+          after(() => runEditorJob(job.jobId));
+        return reply(job, 202);
+      }
       return await exportInfo(req, uid, p, item);
     }
     if (action === "revisions" && !item) {
