@@ -79,6 +79,15 @@ test("media routes enforce ownership, validation and quotas", async ({
   });
   expect(reserved.status()).toBe(201);
   const { upload } = await reserved.json();
+  const projectList = await request.get("/api/projects", {
+    headers: owner.headers,
+  });
+  expect(projectList.ok()).toBeTruthy();
+  expect(
+    (await projectList.json()).projects.find(
+      (project: { id: string }) => project.id === owner.projectId,
+    ).mediaCount,
+  ).toBe(1);
   expect(
     (
       await (

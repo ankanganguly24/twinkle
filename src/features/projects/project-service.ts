@@ -67,6 +67,7 @@ const summary = (id: string, project: z.infer<typeof projectSchema>) => ({
   status: project.status,
   folderId: project.folderId,
   hasBrief: project.brief !== null,
+  mediaCount: project.mediaCount,
   version: project.version,
   createdAt: project.createdAt,
   updatedAt: project.updatedAt,

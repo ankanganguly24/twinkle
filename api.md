@@ -14,7 +14,7 @@ Errors return an error string. Statuses include 400 for invalid input, 401 for i
 
 #### `GET /api/projects`
 
-List project summaries. Query fields are limit (1–50, default 20), cursor, folderId, status (draft or archived), sort (recent or title), and search (title prefix, requires sort=title). Returns 200 with projects and nextCursor. Each summary includes hasBrief, a boolean indicating whether a brief is saved. Reuse the same filters with the cursor.
+List project summaries. Query fields are limit (1–50, default 20), cursor, folderId, status (draft or archived), sort (recent or title), and search (title prefix, requires sort=title). Returns 200 with projects and nextCursor. Each summary includes hasBrief, a boolean indicating whether a brief is saved, and mediaCount, the number of registered project files. Reuse the same filters with the cursor.
 
 #### `GET /api/projects/{projectId}`
 
