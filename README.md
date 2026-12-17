@@ -42,6 +42,7 @@ The checked-in [.env.example](.env.example) lists every supported variable and l
 | `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` | Public Firebase web app configuration. Enable Email/Password sign-in and Firestore in the Firebase project. |
 | `NEXT_PUBLIC_USE_FIREBASE_EMULATORS` | Set to `1` only when using the local Auth and Firestore emulators. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Optional path to Firebase Admin credentials for server-side Firestore access. Keep the credential file outside this repository. |
+| `FIREBASE_ADMIN_SERVICE_ACCOUNT` | Server-only Firebase service account JSON for hosted deployments such as Vercel. Store it as a sensitive Production environment variable. |
 | `OPENROUTER_API_KEY`, `OPENROUTER_EDITOR_MODEL` | Optional idea generation/ranking and AI-assisted editing. Provider usage can incur charges; server-side rate limits apply. |
 | `YOUTUBE_API_KEY` | Enables YouTube metadata search for Ideas. |
 | `UPLOADTHING_TOKEN`, `UPLOADTHING_PRIVATE_ENABLED`, `UPLOADTHING_PUBLIC_ENABLED` | Cloud uploads. Private and public upload paths are configured separately; the user chooses visibility for each upload. |
@@ -52,6 +53,8 @@ The checked-in [.env.example](.env.example) lists every supported variable and l
 | `TWINKLE_SITE_URL` | Optional public site origin for metadata and social previews. |
 
 The Firebase web configuration is public. All other provider credentials are server-only. To use Firebase Admin, either configure Application Default Credentials with `gcloud auth application-default login` or set `GOOGLE_APPLICATION_CREDENTIALS` to a secure file path. The Firebase Auth API itself uses the public web configuration and does not require a service account.
+
+For Vercel, use a dedicated service account in the configured Firebase project with the Cloud Datastore User role (`roles/datastore.user`). Save its service account JSON in the sensitive Production variable `FIREBASE_ADMIN_SERVICE_ACCOUNT` and redeploy. Projects, saved ideas, check-ins and the token wallet use this credential.
 
 ### Firebase setup
 

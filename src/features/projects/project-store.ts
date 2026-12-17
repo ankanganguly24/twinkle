@@ -1,6 +1,16 @@
 import "server-only";
-import { getApps, initializeApp, applicationDefault } from "firebase-admin/app";
+import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldPath } from "firebase-admin/firestore";
+import { parseProjectCredentials } from "./project-credentials";
+
+function projectCredential(projectId: string) {
+  const serviceAccount = process.env.FIREBASE_ADMIN_SERVICE_ACCOUNT;
+  if (serviceAccount) return cert(parseProjectCredentials(serviceAccount, projectId));
+  if (process.env.VERCEL === "1" && !process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    throw new Error("Firebase Admin credentials are missing from the Vercel deployment.");
+  }
+  return applicationDefault();
+}
 
 export function projectStore() {
   const emulated = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === "1";
@@ -17,7 +27,7 @@ export function projectStore() {
     initializeApp(
       emulated
         ? { projectId }
-        : { projectId, credential: applicationDefault() },
+        : { projectId, credential: projectCredential(projectId) },
       name,
     );
   return getFirestore(app);

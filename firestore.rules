@@ -16,24 +16,5 @@ service cloud.firestore {
     allow get, delete: if owner();
     allow create, update: if owner() && valid(request.resource.data);
   }
-  match /accounts/{uid}/activity/{activityId} {
-    function owner() {return request.auth != null && request.auth.uid == uid;}
-    function validCheckIn() {
-      let activity = request.resource.data;
-      return activityId == 'check-ins'
-        && activity.keys().hasOnly(['currentStreak','bestStreak','lastCheckIn','checkInDates','timeZone'])
-        && activity.keys().hasAll(['currentStreak','bestStreak','lastCheckIn','checkInDates','timeZone'])
-        && activity.currentStreak is int && activity.currentStreak >= 0
-        && activity.bestStreak is int && activity.bestStreak >= activity.currentStreak
-        && activity.lastCheckIn is string && activity.lastCheckIn.matches('^\\d{4}-\\d{2}-\\d{2}$')
-        && activity.checkInDates is list && activity.checkInDates.size() > 0
-        && activity.checkInDates.size() <= 90
-        && activity.checkInDates.hasAll([activity.lastCheckIn])
-        && activity.timeZone is string && activity.timeZone.size() > 0
-        && activity.timeZone.size() <= 64;
-    }
-    allow get: if owner() && activityId == 'check-ins';
-    allow create, update: if owner() && validCheckIn();
-  }
  }
 }
