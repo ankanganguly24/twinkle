@@ -1,4 +1,1 @@
-import { SessionPage } from "@/features/account/session";
-export default function Page() {
-  return <SessionPage />;
-}
+export default function Page() { return null; }

@@ -21,7 +21,7 @@ export function StudioSkeleton({ setup = false }: { setup?: boolean }) {
             <Skeleton className="h-12 w-32" />
           </div>
         ) : (
-          <div className="mx-auto grid min-h-[calc(100svh-4rem)] max-w-[1600px] md:grid-cols-[248px_minmax(0,1fr)]">
+          <div className="grid min-h-[calc(100svh-4rem)] max-w-[1600px] md:grid-cols-[224px_minmax(0,1fr)] xl:grid-cols-[236px_minmax(0,1fr)]">
             <aside className="hidden border-r p-4 md:block">
               {[2, 2, 2].map((count, group) => (
                 <div key={group} className="mb-6 grid gap-2">
@@ -40,6 +40,9 @@ export function StudioSkeleton({ setup = false }: { setup?: boolean }) {
               <div className="mx-auto max-w-6xl">
                 <Skeleton className="mb-2 h-3 w-24" />
                 <Skeleton className="mb-6 h-11 w-56 max-w-full" />
+                <div className="mb-5 grid grid-cols-3 gap-2">
+                  {[0, 1, 2].map(index => <Skeleton key={index} className="h-14 w-full" />)}
+                </div>
                 <div className="mb-6 grid gap-3 border bg-card p-5 md:p-6">
                   <Skeleton className="h-6 w-56 max-w-full" />
                   <div className="flex flex-col gap-3 sm:flex-row">

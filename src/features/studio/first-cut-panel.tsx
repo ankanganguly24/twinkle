@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { captionModes } from "@/features/editor/caption-display";
-import { fastFitnessTip, firstCut, reviewCommand } from "@/features/editor/auto-edit-schema";
+import { fastFitnessTip, firstCut } from "@/features/editor/auto-edit-schema";
 import {
   getEditorJob, requestEditorJob, retryEditorJob, patchEdit, patchCaptions, downloadEditorOutput,
   type SavedEdit,
@@ -17,6 +17,7 @@ const cueWord = z.object({ text: z.string(), startMs: z.number(), endMs: z.numbe
 const positionSchema = z.enum(["top", "center", "bottom"]);
 export const previewEditSchema = z.object({
   firstCut: firstCut.optional(),
+  fillerCleanup: z.object({ before: z.string(), applied: z.string() }).optional(),
   clips: z.array(z.object({ assetId: z.string(), startMs: z.number(), endMs: z.number() })),
   tracks: z.array(z.object({
     id: z.string(),
@@ -34,22 +35,7 @@ const status = z.object({
   progress: z.number(),
   result: z.object({ edit: previewEditSchema, baseVersion: z.number() }).nullish(),
 });
-type Command = z.infer<typeof reviewCommand>;
 type Job = { id: string; state: string; stage?: string; kind?: string; revisionId?: string | null; format?: string | null; createdAt?: number };
-
-function commandFor(text: string, inactive: { id: string }[]): Command | string {
-  const note = text.toLowerCase().trim().replace(/[.!?]+$/, "");
-  if (/^(move|put) (the )?(captions|subtitles) (up|at the top|to the top)$/.test(note))
-    return { action: "setCaptionPosition", position: "top" };
-  if (/^(move|put) (the )?(captions|subtitles) (down|at the bottom|to the bottom)$/.test(note))
-    return { action: "setCaptionPosition", position: "bottom" };
-  if (/^(remove|mute|turn off) (the )?(music|soundtrack)$/.test(note)) return { action: "removeMusic" };
-  if (/^restore (that|the|last) cut$/.test(note)) {
-    if (inactive.length === 1) return { action: "setCut", cutId: inactive[0].id, active: true };
-    return inactive.length ? "Choose the cut you want to restore in the list." : "There are no cuts to restore.";
-  }
-  return 'Try “move the captions up,” “remove music,” or choose a cut to restore.';
-}
 
 export type PreviewEdit = z.infer<typeof previewEditSchema>;
 
@@ -65,8 +51,6 @@ export function FirstCutPanel({ projectId, edit, assets, jobs, refresh, onPropos
   const [busy, setBusy] = useState(false);
   const [autoApply, setAutoApply] = useState(false);
   const [notice, setNotice] = useState("");
-  const [request, setRequest] = useState("");
-  const [pending, setPending] = useState<{ command: Command; etag: string } | null>(null);
   const [wordEdit, setWordEdit] = useState<{ cue: string; index: number; value: string } | null>(null);
   const job = jobs.filter(item => item.stage === "first-cut").sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0];
   const jobId = job?.state === "expired" ? undefined : job?.id;
@@ -117,13 +101,6 @@ export function FirstCutPanel({ projectId, edit, assets, jobs, refresh, onPropos
     try { await action(); if (message) setNotice(message); }
     catch (error) { setNotice(error instanceof Error ? error.message : "Couldn’t complete that action."); }
     finally { setBusy(false); }
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const command = commandFor(request, cuts.filter(cut => !cut.active));
-    setNotice(typeof command === "string" ? command : "");
-    setPending(typeof command === "string" ? null : { command, etag: edit.etag });
   }
 
   return (
@@ -195,20 +172,6 @@ export function FirstCutPanel({ projectId, edit, assets, jobs, refresh, onPropos
           }}><Input aria-label="Caption word" value={wordEdit.value} required maxLength={120} onChange={event => setWordEdit({ ...wordEdit, value: event.target.value })} />
             <Button size="sm" disabled={busy || !wordEdit.value.trim()}>Save word</Button></form>}
         </details>
-        <form className="grid gap-2 border-t pt-3" onSubmit={submit}>
-          <label className="grid gap-1 text-sm">Request a change
-            <Input value={request} maxLength={120} onChange={event => { setRequest(event.target.value); setPending(null); }}
-              placeholder="Move the captions up" required />
-          </label>
-          <Button variant="outline" className="justify-self-start" disabled={busy}>Review change</Button>
-        </form>
-        {pending && <div className="flex flex-wrap items-center gap-2 border bg-secondary p-3 text-sm">
-          <span>{pending.command.action === "setCaptionPosition" ? `Move captions to the ${pending.command.position}.` :
-            pending.command.action === "setCut" ? "Restore the removed range." : "Mute the soundtrack."}</span>
-          <Button size="sm" disabled={busy} onClick={() => void act(async () => {
-            await patchEdit(projectId, pending.etag, pending.command); setPending(null); await refresh();
-          }, "Change saved.")}>Apply change</Button>
-        </div>}
         <Button className="justify-self-start" disabled={busy || !edit.revisionId} onClick={() => void act(async () => {
           await requestEditorJob(projectId, "exports", {
             revisionId: edit.revisionId, format: "mp4",

@@ -31,8 +31,8 @@ const questions = [
     "The current clip preview plays the files directly from your device. Twinkle does not upload those files. If a future processing feature needs a transfer, Twinkle will ask first.",
   ],
   [
-    "What is included in Normal and Creator?",
-    "Normal is ₹400 per month. Creator is ₹800 per month. Checkout is being prepared.",
+    "Can I make a video for free?",
+    "Yes. You can plan, edit and export at 720p for free. Starter tokens let you try 1080p on one saved edit. Paid token packs are shown as a preview.",
   ],
 ];
 

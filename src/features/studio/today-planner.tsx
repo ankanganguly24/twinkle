@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Camera as CameraIcon,
   ExternalLink,
+  Plus,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -20,6 +22,10 @@ import { Camera } from "./camera";
 import { useDashboard } from "./dashboard-state";
 import { addCreatorContext, type ReelBrief } from "./reel-brief";
 import { references } from "./references";
+import { parseFilmingSetup } from "./reel-planner";
+import { isQuickSilentSetup, quickFilmReference } from "./quick-film-plan";
+import { RecentProjects } from "./recent-projects";
+import { StreakCard, StudioStats, useStudioCheckIn } from "./streak-card";
 
 async function fetchDailyIdea(setup: string, readOnly: boolean, signal?: AbortSignal) {
   const user = auth().currentUser;
@@ -92,13 +98,8 @@ function countdownLabel(milliseconds: number) {
   return `Next idea in ${hours}h ${remainingMinutes}m`;
 }
 
-export function TodayPlanner({
-  profile,
-  streak,
-}: {
-  profile: Profile;
-  streak: ReactNode;
-}) {
+export function TodayPlanner({ profile }: { profile: Profile }) {
+  const checkIn = useStudioCheckIn();
   const router = useRouter();
   const memory = useCreatorFeedback();
   const { draft, prepareBrief, setFiles } = useDashboard();
@@ -109,6 +110,7 @@ export function TodayPlanner({
   const [countdown, setCountdown] = useState(0);
   const plan = daily?.plan;
   const nextIdeaAt = daily?.nextIdeaAt;
+  const feedbackId = daily?.feedbackId ?? nextIdeaAt;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -134,8 +136,13 @@ export function TodayPlanner({
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const quick = isQuickSilentSetup(parseFilmingSetup(constraint, profile.format));
+    if (plan && !quick) {
+      setNotice("Enter up to 30 seconds and say you can’t speak.");
+      return;
+    }
     setBusy(true);
-    setNotice("Researching an idea for your audience…");
+    setNotice(quick ? "Fitting the idea to your setup…" : "Researching an idea for your audience…");
     try {
       const result = await fetchDailyIdea(constraint, false);
       setDaily(result);
@@ -158,6 +165,8 @@ export function TodayPlanner({
         url: video.url, date: video.publishedAt?.slice(0, 10) ?? "", dateLabel: "Published",
         takeaway: "A video matched to the topic of today’s idea.",
       };
+    } else if (plan.source?.url === quickFilmReference.url) {
+      reference = quickFilmReference;
     } else if (guide) {
       reference = {
         id: guide.id, title: guide.title, source: guide.source, url: guide.url,
@@ -177,20 +186,23 @@ export function TodayPlanner({
       ),
       daily?.mode ?? (profile.format === "Silent vlog" ? "quiet" : "spoken"),
     );
-    if (nextIdeaAt) void memory.update("POST", { kind: "daily", id: nextIdeaAt, reaction: "used" });
+    if (feedbackId) void memory.update("POST", { kind: "daily", id: feedbackId, reaction: "used" });
     router.push("/dashboard/editor?brief=1");
   }
 
   return (
     <div className="mx-auto max-w-6xl">
-      <div className="mb-6">
-        <p className="font-ui text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-          {profile.niche} creator
-        </p>
-        <h1 className="mt-2 break-words text-4xl md:text-5xl">
-          Hey, {profile.name.split(" ")[0]}.
-        </h1>
-      </div>
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b pb-5">
+        <div className="flex min-w-0 items-center gap-4">
+          <span className="grid size-12 shrink-0 place-items-center border bg-secondary text-xl font-bold sm:size-14" aria-hidden>{profile.name.slice(0, 1).toUpperCase()}</span>
+          <div className="min-w-0">
+            <h1 className="break-words text-3xl sm:text-4xl">Hey, {profile.name.split(" ")[0]}.</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{profile.niche} creator · {profile.format}</p>
+          </div>
+        </div>
+        <Button asChild><Link href="/dashboard/editor"><Plus aria-hidden /> New video</Link></Button>
+      </header>
+      <StudioStats activity={checkIn.state} />
       {draft && (
         <section className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-primary bg-secondary p-4">
           <div>
@@ -204,17 +216,20 @@ export function TodayPlanner({
           </Button>
         </section>
       )}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(250px,0.8fr)]">
-        {plan ? <section className="min-w-0 border bg-card shadow-sm" aria-labelledby="today-idea-title">
-          <header className="border-b p-5 md:p-7">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(245px,1fr)]">
+        <div className="grid min-w-0 gap-4">
+        {plan ? <section className="min-w-0 border bg-card" aria-labelledby="today-idea-title">
+          <header className="border-b bg-secondary/50 p-5 md:p-7">
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               <span className="inline-flex items-center gap-2 text-foreground"><Sparkles className="size-4 text-primary" aria-hidden /> Today’s idea</span>
               <span aria-hidden>·</span><span>Made for you</span>
             </div>
+            {plan.recordingSeconds && <p className="mt-3 text-sm font-semibold">{plan.recordingSeconds} seconds · One shot · No talking</p>}
             <h2 id="today-idea-title" className="mt-4 max-w-3xl break-words text-3xl md:text-4xl">{plan.title}</h2>
           </header>
           <div className="grid gap-5 p-5 md:p-7">
-            <div className="grid items-stretch gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center">
+            {plan.recordingSeconds && <p className="text-sm text-muted-foreground">{plan.shots[0]}</p>}
+            {plan.recordingSeconds && plan.recordingSeconds < 6 ? <p className="border bg-secondary/50 p-4">On-screen text: {plan.script}</p> : <div className="grid items-stretch gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center">
               {(() => {
                 const { hook, payoff } = splitHookAndPayoff(plan);
                 return <>
@@ -229,7 +244,7 @@ export function TodayPlanner({
                   </div>
                 </>;
               })()}
-            </div>
+            </div>}
 
             <section className="grid gap-2" aria-labelledby="why-this-works">
               <h3 id="why-this-works" className="flex items-center gap-2 text-lg font-semibold"><Sparkles className="size-4 text-primary" aria-hidden /> Why this works</h3>
@@ -243,11 +258,22 @@ export function TodayPlanner({
               </a>}
             </section>
 
-            <div className="grid gap-4 border-t pt-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+            <div className="grid gap-4 border-t pt-5 2xl:grid-cols-[minmax(0,1fr)_auto] 2xl:items-center">
               <Button className="h-11 w-full justify-between px-5 md:w-fit" onClick={makeVideo}>Make this video <ArrowRight /></Button>
-              {nextIdeaAt && <FeedbackControls key={nextIdeaAt} memory={memory} target={{ kind: "daily", id: nextIdeaAt }} />}
+              {feedbackId && <FeedbackControls key={feedbackId} memory={memory} target={{ kind: "daily", id: feedbackId }} />}
             </div>
             <p className="text-sm text-muted-foreground" role="status">{memory.message}</p>
+            {!plan.recordingSeconds && <details className="border-t pt-3">
+              <summary className="cursor-pointer text-sm font-semibold">Only have a few seconds?</summary>
+              <form className="mt-3 grid gap-3" onSubmit={generate}>
+                <label className="grid gap-1 text-sm">Your filming setup
+                  <Input maxLength={500} value={constraint} onChange={event => setConstraint(event.target.value)}
+                    placeholder="I’m seated, have 10 seconds, and can’t speak." />
+                </label>
+                <Button type="submit" variant="outline" className="justify-self-start" disabled={busy}>Fit to my setup</Button>
+                {notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}
+              </form>
+            </details>}
             {nextIdeaAt && <p className="border-t pt-4 text-sm text-muted-foreground">
               <time dateTime={nextIdeaAt}>{countdownLabel(countdown)}</time>
             </p>}
@@ -255,6 +281,7 @@ export function TodayPlanner({
         </section> : <section className="min-w-0 border bg-card" aria-labelledby="filming-question">
           <form onSubmit={generate} className="grid gap-4 p-5 md:p-6">
             <div>
+              <Sparkles className="mb-3 size-5 text-primary" aria-hidden />
               <h2 id="filming-question" className="text-xl font-semibold">
                 <label htmlFor="filming-setup">What can you film right now?</label>
               </h2>
@@ -273,9 +300,11 @@ export function TodayPlanner({
             {notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}
           </form>
         </section>}
-        <aside className="grid gap-4">
+          <RecentProjects />
+        </div>
+        <aside aria-label="Recording and check-ins" className="grid gap-4">
           <section className="border bg-card p-5">
-            <h2 className="text-xl">Record or upload</h2>
+            <h2 className="flex items-center gap-2 text-xl"><CameraIcon className="size-5 text-primary" aria-hidden /> Record or upload</h2>
             <p className="mt-2 text-sm text-muted-foreground">
               Your clips stay local by default.
             </p>
@@ -314,7 +343,7 @@ export function TodayPlanner({
               Up to 6 clips · local preview
             </p>
           </section>
-          {streak}
+          <StreakCard {...checkIn} />
         </aside>
       </div>
     </div>

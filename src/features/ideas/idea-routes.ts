@@ -23,6 +23,7 @@ import { rankTrendingVideos } from "./trend-ranking";
 import { trendResultLimit } from "./trend-order";
 import { clearCreatorMemory, readCreatorMemory, saveCreatorFeedback } from "./creator-memory";
 import { feedbackInputSchema, preferenceContext } from "./creator-memory-schema";
+import { isQuickSilentSetup, quickFilmPlan } from "@/features/studio/quick-film-plan";
 import { getDailyIdea } from "./daily-idea";
 
 const headers = { "Cache-Control": "no-store" };
@@ -91,6 +92,11 @@ export async function handleFilmNow(request: NextRequest) {
       return reply({ pending: true }, 202);
     }
     const setup = parseFilmingSetup(input.setup, profile.format);
+    if (isQuickSilentSetup(setup)) return reply({
+      plan: quickFilmPlan(profile.niche, setup),
+      poweredByAI: false,
+      mode: setup.existing ? "existing" : "quiet",
+    });
     const fallback = getReelPlan(
       profile.niche,
       input.index,

@@ -138,7 +138,7 @@ test("the fitness demo, sample edit and planned packaging work", async ({
   await page.getByRole("navigation", { name: "Main navigation" }).getByText("Pricing").click();
   await expect(page).toHaveURL("/pricing");
   await expect(
-    page.getByRole("heading", { name: "Normal", exact: true }),
+    page.getByRole("heading", { name: "Free", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Creator", exact: true }),

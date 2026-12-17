@@ -132,6 +132,7 @@ export function reelResearchTopic(niche: Profile["niche"], index: number) {
 
 export type FilmingSetup = {
   minutes: number;
+  seconds?: number;
   seated: boolean;
   silent: boolean;
   existing: boolean;
@@ -164,7 +165,10 @@ export function parseFilmingSetup(
     twenty: 20,
     thirty: 30,
   };
+  const shortTime = text.match(/\b(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*(?:seconds?|secs?|s)\b/);
+  const seconds = shortTime ? (numbers[shortTime[1]] ?? Number(shortTime[1])) : undefined;
   return {
+    ...(seconds !== undefined && seconds > 0 ? { seconds } : {}),
     minutes: Math.max(
       1,
       Math.min(
@@ -175,7 +179,7 @@ export function parseFilmingSetup(
     seated: /\b(chair|sitting|seated|sit down|at my desk)\b/.test(text),
     silent:
       format === "Silent vlog" ||
-      /\b(loud|noisy|noise|silent|quiet|sleeping|asleep|bedtime|no talking|no voice|no voiceover|can(?:not|'|’)t (?:talk|speak|record)|cannot (?:talk|speak|record)|do not want to (?:talk|speak)|don't want to (?:talk|speak))\b/.test(
+      /\b(loud|noisy|noise|silent|quiet|sleeping|asleep|bedtime|no talking|no voice|no voiceover|can(?:'|’)t (?:talk|speak|record)|cannot (?:talk|speak|record)|do not want to (?:talk|speak)|don't want to (?:talk|speak))\b/.test(
         text,
       ),
     existing:

@@ -18,7 +18,7 @@ Keep footage on the device by default. Creators may explicitly choose a public U
 
 ## Pricing
 
-Normal is planned at ₹400 per month and includes recording or upload, English captions, noise reduction, pause and fumble removal and vertical MP4 export. Creator is planned at ₹800 per month and adds higher usage, the 30-day coach, sourced recommendations, multiple timed visuals, motion titles and soundtrack control. Checkout and plan entitlements are still in development. The prior quote endpoint and previously saved estimates remain available for compatibility.
+Free, Creator and Studio replace the old monthly plans. The free studio includes 720p MP4 exports and starter tokens for one 1080p edit. Creator and Studio are planned one-time token packs. Creators can save a pack preference and claim a limited welcome offer. See [pricing and launch strategy](docs/pricing-strategy.md).
 
 ## Coach and 30-day challenge
 

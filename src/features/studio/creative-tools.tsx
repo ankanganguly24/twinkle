@@ -4,23 +4,25 @@ import { Captions } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TabsContent } from "@/components/ui/tabs";
-import { captionPresets, type CaptionPreset } from "@/features/editor/caption-presets";
+import { CaptionLine } from "./caption-line";
+import { captionPresets, getCaptionPreset, type CaptionPreset } from "@/features/editor/caption-presets";
 
 export type CaptionStyle = CaptionPreset;
 
 const sampleCaption = "Make the first rep count.";
 
 export function CaptionOverlay({ style, text, sample }: { style: CaptionStyle; text: string; sample: boolean }) {
-  const preset = captionPresets.find((item) => item.id === style) ?? captionPresets[0];
+  const preset = getCaptionPreset(style);
   const caption = text.trim() || (sample ? sampleCaption : "");
   if (!caption) return null;
-  return <div className="pointer-events-none absolute inset-x-3 bottom-14 flex justify-center">
-    <span className={`max-w-full break-words px-3 py-1 text-center text-sm sm:text-base ${preset.className}`}>{caption}</span>
+  return <div className={`pointer-events-none absolute inset-x-3 flex justify-center text-center ${preset.settings.position === "center" ? "top-1/2 -translate-y-1/2" : preset.settings.position === "top" ? "top-[10%]" : "bottom-14"}`}>
+    <CaptionLine preset={style} words={caption.split(/\s+/).map((text, index) => ({ text, highlight: index === 1 }))} />
   </div>;
 }
 
-export function CreativeTools({ style, onStyle, caption, onCaption, canGenerate, onMedia }: {
+export function CreativeTools({ style, styleBusy, onStyle, caption, onCaption, canGenerate, onMedia }: {
   style: CaptionStyle;
+  styleBusy: boolean;
   onStyle: (style: CaptionStyle) => void;
   caption: string;
   onCaption: (text: string) => void;
@@ -35,10 +37,10 @@ export function CreativeTools({ style, onStyle, caption, onCaption, canGenerate,
       </div>
       <div role="group" aria-label="Caption style presets" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {captionPresets.map((preset) => (
-          <button key={preset.id} type="button" aria-pressed={style === preset.id}
-            className={`grid gap-3 border p-3 text-left focus-visible:outline-2 focus-visible:outline-ring ${style === preset.id ? "border-primary bg-secondary" : "bg-background hover:bg-secondary"}`}
+          <button key={preset.id} type="button" disabled={styleBusy} aria-pressed={style === preset.id}
+            className={`grid gap-3 border p-3 text-left disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-ring ${style === preset.id ? "border-primary bg-secondary" : "bg-background hover:bg-secondary"}`}
             onClick={() => onStyle(preset.id)}>
-            <span aria-hidden className={`justify-self-start px-2 py-1 text-xs ${preset.className}`}>Your next rep</span>
+            <span aria-hidden className="grid min-h-20 place-items-center bg-foreground p-1 text-center text-xs"><CaptionLine preset={preset.id} words={[{ text: "Your", highlight: false }, { text: "next", highlight: true }, { text: "move", highlight: false }]} /></span>
             <span className="text-sm font-semibold">{preset.name}</span>
             <span className="text-xs text-muted-foreground">{preset.description}</span>
           </button>

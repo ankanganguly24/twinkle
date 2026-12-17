@@ -33,7 +33,8 @@ test("signup, saved profile, login and recovery", async ({ page, request }) => {
   await page.reload();
   await expect(page.getByRole("heading", { name: "Hey, Mira." })).toBeVisible();
   await page.goto("/");
-  await page.getByRole("link", { name: "Open studio" }).first().click();
+  await expect(page.locator('a[href^="/dashboard"]')).toHaveCount(0);
+  await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Hey, Mira." })).toBeVisible();
   await page.getByRole("link", { name: "Open profile" }).click();
   await page

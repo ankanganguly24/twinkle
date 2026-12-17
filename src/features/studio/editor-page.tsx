@@ -17,7 +17,7 @@ import { ProjectMediaPanel } from "./project-media";
 import { ProjectIntake } from "./project-intake";
 import { Camera } from "./camera";
 import { CaptionOverlay, CreativeTools, type CaptionStyle } from "./creative-tools";
-import { EditorWorkspace, type CaptionCue } from "./editor-workspace";
+import { EditorWorkspace, type CaptionCue, type CaptionStyleActions } from "./editor-workspace";
 
 const projectsHref = "/dashboard/projects/drafts";
 const tools = [
@@ -102,6 +102,8 @@ function EditingDesk({ profile, project, initialTool, files, assets, setAssets }
   const [playhead, setPlayhead] = useState({ time: 0, duration: 0 });
   const player = useRef<HTMLVideoElement>(null);
   const [tool, setTool] = useState<string>(initialTool);
+  const styleActions = useRef<CaptionStyleActions>(null);
+  const [styleBusy, setStyleBusy] = useState(false);
   const [captionStyle, setCaptionStyle] = useState<CaptionStyle>("clean");
   const [caption, setCaption] = useState("");
   const [cues, setCues] = useState<CaptionCue[]>([]);
@@ -161,7 +163,7 @@ function EditingDesk({ profile, project, initialTool, files, assets, setAssets }
               overlay={<CaptionOverlay style={captionStyle} text={activeCaption?.text ?? (!cues.length || tool === "style" ? caption : "")} sample={tool === "style"} />} />}
           </section>
           <div className={`min-w-0 border bg-card ${tool === "media" ? "order-first xl:order-none" : ""}`}>
-          <CreativeTools style={captionStyle} onStyle={setCaptionStyle} caption={caption} onCaption={setCaption} canGenerate={ready.length > 0} onMedia={() => setTool("media")} />
+          <CreativeTools style={captionStyle} styleBusy={styleBusy} onStyle={preset => { if (styleActions.current) styleActions.current.choose(preset); else setCaptionStyle(preset); }} caption={caption} onCaption={setCaption} canGenerate={ready.length > 0} onMedia={() => setTool("media")} />
           <div hidden={tool !== "media"} className="min-w-0 p-4" id="editor-media">
             <div className="mb-4 flex flex-wrap items-end gap-2">
               <label className="grid w-full min-w-0 gap-2 text-sm font-semibold">Add footage for local preview
@@ -203,7 +205,7 @@ function EditingDesk({ profile, project, initialTool, files, assets, setAssets }
                   }} />
               </label>
             </section>}
-            {ready.length ? <EditorWorkspace projectId={project.id} assets={assets.filter((asset) => asset.state === "ready")} tool={tool} onCues={setCues} onPreview={setEditedPreview} onTool={setTool} captionStyle={captionStyle} onCaptionStyle={setCaptionStyle} /> :
+            {ready.length ? <EditorWorkspace projectId={project.id} assets={assets.filter((asset) => asset.state === "ready")} tool={tool} onCues={setCues} onPreview={setEditedPreview} onTool={setTool} captionStyle={captionStyle} onCaptionStyle={setCaptionStyle} styleActions={styleActions} onStyleBusy={setStyleBusy} /> :
               <div className="grid justify-items-start gap-3 border bg-secondary p-4">
                 <h2 className="font-semibold">{tool === "cut" ? "Start editing" : tool === "export" ? "Export" : tools.find((item) => item.id === tool)?.title}</h2>
                 <p className="text-sm text-muted-foreground">To trim, caption or export, open Media and choose a cloud upload option. Add the video to the timeline once it’s ready.</p>

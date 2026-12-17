@@ -38,12 +38,10 @@ export function Projects({
   view,
   draft,
   onContinue,
-  onToday,
 }: {
   view: "drafts" | "media" | "archived";
   draft: LocalDraft | null;
   onContinue: (projectId?: string) => void;
-  onToday: () => void;
 }) {
   const [projects, setProjects] = useState<SavedProject[]>([]);
   const [folders, setFolders] = useState<SavedFolder[]>([]);
@@ -139,7 +137,6 @@ export function Projects({
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b pb-6">
         <div>{view !== "media" && <p className="font-ui text-xs font-bold uppercase tracking-[.16em] text-foreground/55">Your workspace</p>}<h1 className="mt-2 text-4xl font-semibold">{view === "drafts" ? "Projects" : showArchived ? "Archived projects" : "Media and processing"}</h1></div>
         <div className="flex gap-2">
-          {view === "drafts" && <Button variant="outline" onClick={onToday}>Back to Today <ArrowRight /></Button>}
           {view === "drafts" && <Button disabled={busy} onClick={() => setCreating(true)}><Plus /> New project</Button>}
           {view === "media" && <Dialog>
             <DialogTrigger asChild>

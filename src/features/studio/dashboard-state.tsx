@@ -16,6 +16,7 @@ export type DashboardScreen =
   | "project-media"
   | "project-archived"
   | "ideas"
+  | "plans"
   | "help"
   | "profile";
 export type IdeaMode = "spoken" | "quiet" | "existing";

@@ -253,6 +253,7 @@ test("first cut survives refresh, preserves revision boundaries, and restores ca
   await page.reload();
   await expect(page.getByRole("region", { name: "Video preview" }).getByLabel("Edited video preview")).toBeVisible();
   await expect(page.locator("video")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Play edited preview" })).toHaveText("");
   await expect(page.getByRole("tab", { name: "Script" })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "B-rolls" })).toHaveCount(0);
   await page.getByRole("tab", { name: "AI Tools", exact: true }).click();
@@ -261,17 +262,97 @@ test("first cut survives refresh, preserves revision boundaries, and restores ca
   await page.getByRole("button", { name: "Suggest title" }).click();
   await expect(page.getByLabel("Opening title", { exact: true })).toHaveValue("Start slowly.");
   await page.getByRole("tab", { name: "Style", exact: true }).click();
+  await page.getByRole("button", { name: /Spotlight Center/ }).click();
+  await expect.poll(async () => (await (await request.get(base + "/edit", { headers: owner.headers })).json()).edit.tracks[0].style)
+    .toMatchObject({ preset: "spotlight", position: "center", mode: "highlight" });
   await page.getByRole("button", { name: /Karaoke/ }).click();
   await expect.poll(async () => (await (await request.get(base + "/edit", { headers: owner.headers })).json()).edit.tracks[0].style.preset).toBe("karaoke");
   await page.getByRole("tab", { name: "Captions", exact: true }).click();
+  const motionSave = page.waitForResponse(response =>
+    response.url().endsWith(base + "/edit") && response.request().method() === "PATCH");
   await page.getByRole("button", { name: "Highlight each word" }).click();
+  const savedMotion = await motionSave;
+  expect(savedMotion.status()).toBe(200);
+  const styled = await savedMotion.json();
   await expect(page.getByRole("button", { name: "Highlight each word" })).toHaveAttribute("aria-pressed", "true");
-  const styled = await (await request.get(base + "/edit", { headers: owner.headers })).json();
   expect(styled.edit.elements).toEqual(expect.arrayContaining([
     expect.objectContaining({ kind: "zoom", enabled: true }),
     expect.objectContaining({ id: "opening-hook", text: "Start slowly." }),
   ]));
   expect(styled.edit.tracks[0].style.mode).toBe("highlight");
   await database().collection("mediaRecords").doc(assetId).update({ expiresAt: Date.now() - 1 });
-  await change(8, { action: "setCut", cutId, active: true }, 410);
+  await change(styled.version, { action: "setCut", cutId, active: true }, 410);
+});
+
+test("transcript filler cuts save a new editable revision and can be undone", async ({ page, request }) => {
+  const owner = await user(request);
+  const other = await user(request);
+  const base = `/api/projects/${owner.projectId}`;
+  const assetId = randomUUID();
+  const expiresAt = Date.now() + 300_000;
+  const db = database();
+  await db.collection("mediaRecords").doc(assetId).set({
+    ...file, uid: owner.uid, projectId: owner.projectId, state: "ready",
+    durationMs: 3000, createdAt: Date.now(), expiresAt, key: "filler-fixture",
+  });
+  const revisions = await request.put(base + "/edit", {
+    headers: { ...owner.headers, "If-Match": '"0"' },
+    data: {
+      clips: [{ id: "source", assetId, startMs: 0, endMs: 3000 }],
+      tracks: [{ id: "filler-captions", language: "en", cues: [{
+        id: "filler-cue", startMs: 60, endMs: 1700, text: "Keep umm your heels planted.",
+        words: [
+          { text: "Keep", startMs: 60, endMs: 350 },
+          { text: "umm", startMs: 450, endMs: 750 },
+          { text: "your heels planted.", startMs: 900, endMs: 1700 },
+        ],
+      }] }],
+    },
+  });
+  expect(revisions.status()).toBe(200);
+  const original = await revisions.json();
+  const apply = (identity = owner, version = 1) => request.patch(base + "/edit", {
+    headers: { ...identity.headers, "If-Match": `"${version}"` },
+    data: { action: "removeFillers" },
+  });
+  expect((await apply(other)).status()).toBe(404);
+  expect((await apply()).status()).toBe(409);
+  await db.collection("accounts").doc(owner.uid).collection("projects").doc(owner.projectId)
+    .collection("transcripts").doc(assetId).set({
+      assetId, expiresAt, language: "en",
+      words: [
+        { text: "Keep", startMs: 60, endMs: 350 },
+        { text: "umm", startMs: 450, endMs: 750 },
+        { text: "your heels planted.", startMs: 900, endMs: 1700 },
+      ],
+    });
+  await db.collection("profiles").doc(owner.uid).set({ name: "Mira", niche: "Fitness", format: "Talking head", language: "English" });
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(owner.email);
+  await page.locator("#password").fill(owner.password);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(page).toHaveURL("/dashboard");
+  await page.goto(`/dashboard/editor?project=${owner.projectId}`);
+  await page.getByRole("tab", { name: "AI Tools", exact: true }).click();
+  const saved = page.waitForResponse(response =>
+    response.url().endsWith(base + "/edit") && response.request().method() === "PATCH");
+  const filler = page.getByRole("switch", { name: "Remove filler words" });
+  await filler.click();
+  const clean = await saved;
+  expect(clean.status()).toBe(200);
+  const cleaned = (await clean.json()).edit;
+  expect(cleaned.tracks[0].cues[0].text).toBe("Keep your heels planted.");
+  expect(cleaned.clips.map(({ startMs, endMs }: { startMs: number; endMs: number }) => [startMs, endMs]))
+    .toEqual([[0, 450], [750, 3000]]);
+  expect((await apply()).status()).toBe(412);
+  expect((await apply(owner, 2)).status()).toBe(409);
+  await expect(filler).toBeChecked();
+  const restore = page.waitForResponse(response => response.url().endsWith(base + "/edit") && response.request().method() === "PATCH");
+  await filler.click();
+  const undo = await restore;
+  await expect(filler).not.toBeChecked();
+  expect(undo.status()).toBe(200);
+  const restored = (await undo.json()).edit;
+  expect(restored.clips).toEqual(original.edit.clips);
+  expect(restored.tracks).toEqual(original.edit.tracks);
 });

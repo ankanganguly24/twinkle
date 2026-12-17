@@ -8,6 +8,7 @@
   --color-secondary: #f8f1ea;
   --color-border: #e4e4e4;
   --color-card: #ffffff;
+  --color-studio: #f3f5f2;
   --color-primary-foreground: var(--color-foreground);
   --color-secondary-foreground: var(--color-foreground);
   --color-accent: var(--color-border);
@@ -695,4 +696,52 @@ select:not([multiple]):not([size]) {
     appearance: auto;
     background-image: none;
   }
+}
+
+@theme {
+  --color-warning: #ad241c;
+}
+
+@theme {
+  --color-caption-lime: #deff61;
+  --color-caption-sky: #75e9ff;
+  --color-caption-muted: #c0c5cf;
+}
+
+.caption-template {
+  flex-wrap: wrap;
+  justify-content: center;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--color-card);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.12em var(--color-foreground);
+  text-shadow: 0 2px 5px var(--color-foreground);
+}
+
+.caption-template-spotlight [data-active="true"] {
+  font-size: 1.52em;
+  color: var(--color-caption-lime);
+}
+
+.caption-template-scribble [data-active="true"] {
+  color: var(--color-caption-lime);
+  text-decoration: underline wavy var(--color-caption-lime);
+  text-decoration-thickness: 0.12em;
+  text-underline-offset: 0.12em;
+}
+
+.caption-template-contrast { color: var(--color-caption-muted); }
+.caption-template-contrast [data-active="true"] { color: var(--color-card); font-weight: 900; }
+.caption-template-gradient [data-tone="0"] { color: var(--color-caption-lime); }
+.caption-template-gradient [data-tone="4"] { color: var(--color-caption-sky); }
+.caption-template-gradient [data-tone="1"] { color: color-mix(in srgb, var(--color-caption-lime) 75%, var(--color-caption-sky)); }
+.caption-template-gradient [data-tone="2"] { color: color-mix(in srgb, var(--color-caption-lime), var(--color-caption-sky)); }
+.caption-template-gradient [data-tone="3"] { color: color-mix(in srgb, var(--color-caption-lime) 25%, var(--color-caption-sky)); }
+.caption-template-roaming [data-active="true"] { color: var(--color-caption-sky); }
+.caption-template-editorial-mix { font-style: italic; }
+.caption-template-editorial-mix [data-active="true"] { color: var(--color-caption-lime); font-style: normal; font-weight: 900; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .caption-scroll { transform: translateX(var(--caption-scroll-offset, 0%)); }
 }

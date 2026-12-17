@@ -7,17 +7,14 @@ import { accountSchema, type Profile, profileSchema } from "./profile";
 import { Onboarding } from "./onboarding";
 import { Studio } from "@/features/studio/studio";
 import { Button } from "@/components/ui/button";
-import type { DashboardScreen } from "@/features/studio/dashboard-state";
 import { StudioSkeleton } from "@/features/studio/studio-skeleton";
 type Session = { uid: string; profile: Profile | null };
 export function SessionPage({
   setup = false,
-  screen = "home",
-  referenceId,
+  children,
 }: {
   setup?: boolean;
-  screen?: DashboardScreen;
-  referenceId?: string;
+  children?: React.ReactNode;
 }) {
   const router = useRouter();
   const [session, setSession] = useState<Session>();
@@ -138,10 +135,8 @@ export function SessionPage({
         <Studio
           profile={session.profile}
           logout={logout}
-          screen={screen}
-          referenceId={referenceId}
           onUpdateProfile={updateProfile}
-        />
+        >{children}</Studio>
       )}
     </>
   );

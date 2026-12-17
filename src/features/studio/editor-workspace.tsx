@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { z } from "zod";
+import Link from "next/link";
+import { hdExportTokens } from "@/features/pricing/offers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { FirstCutPanel, previewEditSchema, type PreviewEdit } from "./first-cut-panel";
 import { FirstCutPreview, type PreviewAudio } from "./first-cut-preview";
 import { captionModes, type CaptionMode } from "@/features/editor/caption-display";
-import { captionPresets } from "@/features/editor/caption-presets";
+import { captionPresets, type CaptionPreset } from "@/features/editor/caption-presets";
 import type { MediaAsset } from "@/features/media/media-client";
 import {
   EditorRequestError,
@@ -64,7 +66,9 @@ async function waitForResult(projectId: string, jobId: string, signal: AbortSign
   throw new Error(`${label} is still processing. Check back before trying again.`);
 }
 
-export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, onTool, captionStyle, onCaptionStyle }: { projectId: string; assets: MediaAsset[]; tool: string; onCues: (cues: CaptionCue[]) => void; onPreview: (preview: React.ReactNode) => void; onTool: (tool: string) => void; captionStyle: "clean" | "punchy" | "paper" | "karaoke" | "editorial" | "headline"; onCaptionStyle: (style: typeof captionPresets[number]["id"]) => void }) {
+export type CaptionStyleActions = { choose: (preset: CaptionPreset) => void };
+
+export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, onTool, captionStyle, onCaptionStyle, styleActions, onStyleBusy }: { projectId: string; assets: MediaAsset[]; tool: string; onCues: (cues: CaptionCue[]) => void; onPreview: (preview: React.ReactNode) => void; onTool: (tool: string) => void; captionStyle: CaptionPreset; onCaptionStyle: (style: CaptionPreset) => void; styleActions: Ref<CaptionStyleActions>; onStyleBusy: (busy: boolean) => void }) {
   const [edit, setEdit] = useState<SavedEdit | null>(null);
   const [revisions, setRevisions] = useState<EditorRevision[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -80,11 +84,12 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [outOfTokens, setOutOfTokens] = useState(false);
 
   const [proposal, setProposal] = useState<PreviewEdit | null>(null);
   const [hookText, setHookText] = useState<string>();
   const [zoomPreset, setZoomPreset] = useState<"subtle" | "punch" | "rhythmic" | "cinematic" | "dynamic">("punch");
-  const previousCaptionStyle = useRef(captionStyle);
+  const savingStyle = useRef(false);
   const viewed = useMemo(() => proposal ?? previewEditSchema.safeParse(edit?.edit).data, [edit, proposal]);
   const activeTrack = viewed?.tracks.find(track => track.id.startsWith("auto-")) ?? viewed?.tracks[0];
   const zooms = viewed?.elements.filter(effect => effect.kind === "zoom" && effect.enabled !== false);
@@ -120,8 +125,8 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
 
   useEffect(() => {
     const storedPreset = captionPresets.find((preset) => preset.id === activeTrack?.style?.preset);
-    if (storedPreset && storedPreset.id !== captionStyle) onCaptionStyle(storedPreset.id);
-  }, [activeTrack?.id, activeTrack?.style?.preset, captionStyle, onCaptionStyle]);
+    if (storedPreset) onCaptionStyle(storedPreset.id);
+  }, [activeTrack?.id, activeTrack?.style?.preset, onCaptionStyle]);
 
   const refresh = useCallback(async () => {
     const [nextEdit, history, exportList, trackList, available] = await Promise.all([
@@ -187,19 +192,68 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
     return getEdit(projectId);
   }
 
+  async function prepareSpeech(clips: { assetId: string }[]) {
+    const controller = new AbortController();
+    jobAbort.current = controller;
+    for (const assetId of new Set(clips.map(clip => clip.assetId))) {
+      try {
+        await getTranscript(projectId, assetId);
+      } catch (reason) {
+        if (!(reason instanceof EditorRequestError) || ![404, 410].includes(reason.status)) throw reason;
+        setMessage("Listening to your video…");
+        const job = await requestEditorJob(projectId, "processing-jobs", { operation: "transcribe", assetId });
+        await waitForResult(projectId, job.jobId, controller.signal, "speech recognition");
+      }
+    }
+  }
+
+  async function toggleFillers(enabled: boolean) {
+    if (!edit || !viewed?.clips.length) throw new Error("Add a video to the timeline first.");
+    if (enabled) await prepareSpeech(viewed.clips);
+    await patchEdit(projectId, edit.etag, { action: "removeFillers", enabled });
+    await refresh();
+  }
+
   async function applySpeechEffect(action: "autoZoom" | "hookTitle", enabled: boolean, text?: string, preset = zoomPreset) {
     if (!edit) return;
     let basis = edit;
-    if (enabled && !text && !viewed?.tracks.some(track => track.cues.some(cue => cue.words?.length))) {
+    if (enabled && !text && action === "autoZoom" && !viewed?.tracks.some(track => track.cues.some(cue => cue.words?.length))) {
       basis = await generateCaptions() ?? edit;
-    } else if (enabled && text && !viewed?.clips.length && videoAssets[0]?.durationMs) {
-      const asset = videoAssets[0];
-      basis = await patchEdit(projectId, edit.etag, { operations: [
-        { op: "add", clip: { id: crypto.randomUUID(), assetId: asset.id, startMs: 0, endMs: asset.durationMs } },
-      ] });
+    } else if (enabled && action === "hookTitle") {
+      let clips = viewed?.clips ?? [];
+      if (!clips.length && videoAssets[0]?.durationMs) {
+        const asset = videoAssets[0];
+        basis = await patchEdit(projectId, edit.etag, { operations: [
+          { op: "add", clip: { id: crypto.randomUUID(), assetId: asset.id, startMs: 0, endMs: asset.durationMs } },
+        ] });
+        setEdit(basis);
+        clips = timelineClips.parse(basis.edit.clips);
+      }
+      if (!text && clips.length) {
+        try {
+          await prepareSpeech(clips);
+        } catch (reason) {
+          if (!(reason instanceof EditorRequestError) || reason.status !== 503 || !viewed?.tracks.some(track => track.cues.length))
+            throw reason;
+        }
+      }
     }
     await patchEdit(projectId, basis.etag, { action, enabled, ...(text ? { text } : {}), ...(action === "autoZoom" ? { preset } : {}) });
     await refresh();
+  }
+
+  async function run(action: () => Promise<void>, success?: string) {
+    setBusy(true); setError(""); setMessage(""); setOutOfTokens(false);
+    try { await action(); if (success) setMessage(success); }
+    catch (reason) {
+      setMessage("");
+      if (reason instanceof DOMException && reason.name === "AbortError") return;
+      setOutOfTokens(reason instanceof EditorRequestError && reason.status === 402);
+      setError(reason instanceof EditorRequestError && reason.status === 503
+        ? "This editor service is unavailable right now. Try again later."
+        : reason instanceof Error ? reason.message : "The editor request failed.");
+    }
+    finally { setBusy(false); }
   }
 
   function saveCaptionMode(mode: CaptionMode, animation?: "none" | "fade" | "pop") {
@@ -210,25 +264,27 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
     }, "Caption motion saved.");
   }
 
-  useEffect(() => {
-    if (previousCaptionStyle.current === captionStyle) return;
-    previousCaptionStyle.current = captionStyle;
-    if (!edit || !activeTrack) return;
-    let current = true;
-    void (async () => {
-      setBusy(true); setError(""); setMessage("");
-      try {
-        await patchEdit(projectId, edit.etag, { action: "captionStyle", preset: captionStyle });
-        await refresh();
-        if (current) setMessage("Caption template applied to the timeline and export.");
-      } catch (reason) {
-        if (current) setError(reason instanceof Error ? reason.message : "Couldn’t apply this caption template.");
-      } finally {
-        if (current) setBusy(false);
+  useImperativeHandle(styleActions, () => ({
+    choose(preset) {
+      if (!edit || !activeTrack) {
+        onCaptionStyle(preset);
+        return;
       }
-    })();
-    return () => { current = false; };
-  }, [activeTrack, captionStyle, edit, projectId, refresh]);
+      if (busy || savingStyle.current || activeTrack.style?.preset === preset) return;
+      savingStyle.current = true;
+      onStyleBusy(true);
+      void run(async () => {
+        try {
+          await patchEdit(projectId, edit.etag, { action: "captionStyle", preset });
+          await refresh();
+          onCaptionStyle(preset);
+        } finally {
+          savingStyle.current = false;
+          onStyleBusy(false);
+        }
+      }, "Caption template applied to the timeline and export.");
+    },
+  }));
 
   async function generateThumbnail() {
     if (!edit) return;
@@ -312,18 +368,6 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
     }
   }
 
-  async function run(action: () => Promise<void>, success?: string) {
-    setBusy(true); setError(""); setMessage("");
-    try { await action(); if (success) setMessage(success); }
-    catch (reason) {
-      setMessage("");
-      if (reason instanceof DOMException && reason.name === "AbortError") return;
-      setError(reason instanceof EditorRequestError && reason.status === 503
-        ? "This editor service is unavailable right now. Try again later."
-        : reason instanceof Error ? reason.message : "The editor request failed.");
-    }
-    finally { setBusy(false); }
-  }
   async function updateEdit(operations: unknown) {
     if (!edit) return;
     const next = await patchEdit(projectId, edit.etag, { operations });
@@ -335,9 +379,9 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
     if (!edit || !asset.durationMs) throw new Error("This media has no inspected duration yet.");
     await updateEdit([{ op: "add", clip: { id: crypto.randomUUID(), assetId: asset.id, startMs: 0, endMs: asset.durationMs } }]);
   }
-  async function queueJob(endpoint: "previews" | "exports", format: string) {
+  async function queueJob(endpoint: "previews" | "exports", format: string, resolution = "720p") {
     if (!edit?.revisionId) throw new Error("Add a ready media clip and save an edit revision first.");
-    await requestEditorJob(projectId, endpoint, { revisionId: edit.revisionId, format, resolution: "720p", fps: 30, preset: "standard" });
+    await requestEditorJob(projectId, endpoint, { revisionId: edit.revisionId, format, resolution, fps: 30, preset: "standard" });
     setJobs((await listEditorJobs(projectId)).exports as Job[]);
   }
   async function refreshJob(jobId: string) {
@@ -350,7 +394,7 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
   if (!edit && !error) return <p role="status" className="py-4 text-sm">Loading editor tools…</p>;
   return <section className="grid gap-4" aria-labelledby="workspace-title">
     <h2 id="workspace-title" className="sr-only">Editing tools</h2>
-    {error && <p role="alert" className="border border-primary bg-secondary p-3 text-sm">{error}</p>}
+    {error && <p role="alert" className="border border-primary bg-secondary p-3 text-sm">{error}{outOfTokens && <> <Link className="font-semibold underline" href="/dashboard/plans#coupon">See token options</Link>.</>}</p>}
     {message && <p role="status" className="border bg-card p-3 text-sm">{message}</p>}
     {edit && <>
       {tool === "ai" && <>
@@ -379,7 +423,7 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
           </div>
           <div className="grid gap-3 pb-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="font-semibold">AI Hook Title</p>
+              <div><p className="font-semibold">AI Hook Title</p><p className="text-sm text-muted-foreground">Compares candidate hooks using the transcript of your edit.</p></div>
               <Button variant="outline" disabled={busy || !!proposal} onClick={() => void run(async () => {
                 await applySpeechEffect("hookTitle", true);
                 setHookText(undefined);
@@ -406,6 +450,11 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
                 await updateMix(projectId, edit.etag, { noiseReduction: checked ? 0.5 : 0, normalize: checked });
                 await refresh();
               }, checked ? "Speech cleanup is on for the next preview and export." : "Speech cleanup is off.")} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t py-4">
+            <div><p className="font-semibold">Remove filler words</p><p className="text-sm text-muted-foreground">Cuts clear ums and uhs from the video. Turn it off to restore them.</p></div>
+            <Switch aria-label="Remove filler words" checked={!!viewed?.fillerCleanup} disabled={busy || !!proposal || !viewed?.clips.length}
+              onCheckedChange={enabled => void run(() => toggleFillers(enabled), enabled ? "Filler words removed from your timeline." : "Filler words restored.")} />
           </div>
         </div>
         <FirstCutPanel projectId={projectId} edit={edit} assets={assets} jobs={jobs} refresh={refresh} onProposal={setProposal} />
@@ -474,7 +523,7 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
         <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Voice level<input type="range" min="0" max="1" step="0.05" value={voiceLevel} onChange={(event) => setVoiceLevel(Number(event.target.value))} /></label><label className="grid gap-1 text-sm">Music level<input type="range" min="0" max="1" step="0.05" value={musicLevel} onChange={(event) => setMusicLevel(Number(event.target.value))} /></label></div>
         <Button variant="outline" className="justify-self-start" disabled={busy} onClick={() => void run(async () => { await updateMix(projectId, edit.etag, { voice: voiceLevel, music: musicLevel, ducking: true }); await refresh(); }, "Sound settings saved with voice ducking.")}>Save sound settings</Button>
       </div>
-      <div hidden={tool !== "export"} className="grid gap-4 [&[hidden]]:hidden"><h3 className="font-semibold">Preview and export</h3><p className="text-sm text-muted-foreground">Add a clip to the timeline before exporting. Check back here for downloads.</p><div className="flex flex-wrap gap-2"><Button disabled={busy || !edit.revisionId} onClick={() => void run(() => queueJob("previews", "mp4"), "Preview queued.")}>Create preview</Button><Button variant="outline" disabled={busy || !edit.revisionId} onClick={() => void run(() => queueJob("exports", "mp4"), "Export queued.")}>Export MP4</Button><Button variant="outline" disabled={busy || !edit.revisionId || !catalog.includes("srt")} onClick={() => void run(() => queueJob("exports", "srt"), "Subtitle export queued.")}>Export SRT</Button><Button variant="outline" disabled={busy} onClick={() => void run(generateThumbnail, "Thumbnail ready to download.")}>Generate a thumbnail</Button></div>{jobs.map((job) => <div key={job.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm"><span>{job.format ?? "Media"} · {job.state}</span><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => void refreshJob(job.id)}>Refresh status</Button>{job.state === "succeeded" && job.format && <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => downloadEditorOutput(projectId, job.id))}>Download</Button>}</div></div>)}</div>
+      <div hidden={tool !== "export"} className="grid gap-4 [&[hidden]]:hidden"><h3 className="font-semibold">Preview and export</h3><p className="text-sm text-muted-foreground">Preview and 720p export are free. 1080p costs {hdExportTokens} tokens the first time you export this saved edit. <Link className="underline" href="/dashboard/plans#coupon">View token balance</Link>.</p><div className="flex flex-wrap gap-2"><Button disabled={busy || !edit.revisionId} onClick={() => void run(() => queueJob("previews", "mp4"), "Preview queued.")}>Create preview</Button><Button variant="outline" disabled={busy || !edit.revisionId} onClick={() => void run(() => queueJob("exports", "mp4"), "Export queued.")}>Export MP4 · 720p</Button><Button variant="outline" disabled={busy || !edit.revisionId} onClick={() => void run(() => queueJob("exports", "mp4", "1080p"), "1080p export queued.")}>Export MP4 · 1080p</Button><Button variant="outline" disabled={busy || !edit.revisionId || !catalog.includes("srt")} onClick={() => void run(() => queueJob("exports", "srt"), "Subtitle export queued.")}>Export SRT</Button><Button variant="outline" disabled={busy} onClick={() => void run(generateThumbnail, "Thumbnail ready to download.")}>Generate a thumbnail</Button></div>{jobs.map((job) => <div key={job.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm"><span>{job.format ?? "Media"} · {job.state}</span><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => void refreshJob(job.id)}>Refresh status</Button>{job.state === "succeeded" && job.format && <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => downloadEditorOutput(projectId, job.id))}>Download</Button>}</div></div>)}</div>
     </>}
   </section>;
 }

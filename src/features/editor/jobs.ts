@@ -7,6 +7,7 @@ import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Transaction } from "firebase-admin/firestore";
+import { unlockHdExport } from "../pricing/wallet-store";
 import { projectStore } from "../projects/project-store";
 import {
   mediaRef,
@@ -177,7 +178,7 @@ export async function enqueue(
     (opts.format === "wav" ||
       (opts.original && kind !== "previews") ||
       (opts.clean && opts.format === "overlay") ||
-      (kind === "previews" && opts.format !== "mp4"))
+      (kind === "previews" && (opts.format !== "mp4" || opts.resolution === "1080p")))
   )
     fail();
   if (
@@ -274,6 +275,9 @@ export async function enqueue(
       now = Date.now();
     const fresh = !limit.exists || now - limit.get("start") >= 3600000;
     if (!fresh && limit.get("count") >= 30) fail("Job limit reached.", 429);
+    if (kind === "exports" && opts?.format === "mp4" && opts.resolution === "1080p" &&
+        !await unlockHdExport(tx, uid, p, opts.revisionId))
+      fail("You need more tokens to unlock 1080p for this edit. You can still export at 720p.", 402);
     tx.set(quota, {
       start: fresh ? now : limit.get("start"),
       count: fresh ? 1 : limit.get("count") + 1,

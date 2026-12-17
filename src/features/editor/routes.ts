@@ -1,5 +1,7 @@
 import "server-only";
-import { openingHook, planSpeechZooms } from "./speech-effects";
+import { cutFillers } from "./filler-words";
+import { pickResearchedHook } from "./hook-research";
+import { hookResearch, openingHook, planSpeechZooms } from "./speech-effects";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getSessionToken, sameOrigin } from "../account/auth-routes";
@@ -323,6 +325,30 @@ export async function editor(
       return reply(t.data());
     }
     const head = project.collection("editor").doc("head");
+    const command = action === "edit" && method === "PATCH" && input && "action" in input
+      ? reviewCommand.parse(input) : null;
+    let suggestedHook: string | undefined;
+    if (command?.action === "hookTitle" && command.enabled && !command.text) {
+      const initialHead = await head.get();
+      const expected = req.headers.get("if-match");
+      if (!expected) fail("If-Match required.", 428);
+      if (expected !== `"${initialHead.get("version") ?? 0}"`) fail("Stale revision.", 412);
+      const revisionId = initialHead.get("revisionId");
+      if (revisionId) {
+        const current = draft.parse((await revisions.doc(id.parse(revisionId)).get()).get("edit"));
+        await db.runTransaction(tx => accessAssets(uid, p, current, tx));
+        const ids = [...new Set(current.clips.map(clip => clip.assetId))];
+        const transcripts = ids.length ? await db.getAll(...ids.map(assetId => project.collection("transcripts").doc(assetId))) : [];
+        const wordsByAsset = new Map(transcripts.flatMap((transcript, index) => {
+          if (!transcript.exists || transcript.get("expiresAt") <= Date.now()) return [];
+          return [[ids[index], analysisSchema.parse(transcript.data()).words] as const];
+        }));
+        suggestedHook = ids.length && wordsByAsset.size === ids.length
+          ? await pickResearchedHook(uid, hookResearch(current, wordsByAsset))
+          : openingHook(current);
+      }
+    }
+
     return await db.runTransaction(async (tx) => {
       if (!(await tx.get(project)).exists) return missing();
       const h = await tx.get(head);
@@ -351,8 +377,8 @@ export async function editor(
       if (!req.headers.has("if-match")) fail("If-Match required.", 428);
       if (req.headers.get("if-match") !== '"' + version + '"')
         fail("Stale revision.", 412);
+      const ref = revisions.doc();
       if (action === "edit") {
-        const command = method === "PATCH" && input && "action" in input ? reviewCommand.parse(input) : null;
         if (!command) d = method === "PUT" ? draft.parse(input) : changeEdit(d, input);
         else if (command.action === "applyFirstCut") {
           const job = await tx.get(db.collection("mediaJobs").doc(command.jobId));
@@ -398,12 +424,54 @@ export async function editor(
           if (command.enabled && !zooms.length) fail("No timed speech long enough for a zoom was found.", 409);
           d.elements = d.elements.filter(effect => effect.id !== "auto-zoom" && !effect.id.startsWith("speech-zoom-"));
           d.elements.push(...zooms);
+        } else if (command.action === "removeFillers") {
+          if (!command.enabled) {
+            const cleanup = d.fillerCleanup;
+            if (!cleanup) fail("Filler removal is already off.", 409);
+            const [original, applied] = await tx.getAll(revisions.doc(cleanup.before), revisions.doc(cleanup.applied));
+            if (!original.exists || !applied.exists) fail("The original filler cleanup revision is unavailable.", 409);
+            const appliedEdit = draft.parse(applied.get("edit"));
+            const timingSignature = (edit: typeof d) => JSON.stringify([
+              edit.clips,
+              edit.tracks.map(track => ({ ...track, style: undefined, cues: track.cues.map(cue => ({ ...cue, style: undefined })) })),
+              edit.elements,
+              edit.thumbnail,
+            ]);
+            if (timingSignature(d) !== timingSignature(appliedEdit))
+              fail("The timeline has changed since filler removal. Restore the earlier revision from Timeline to keep those edits in history.", 409);
+            const restored = draft.parse(original.get("edit"));
+            for (const track of restored.tracks) {
+              const current = d.tracks.find(candidate => candidate.id === track.id);
+              if (!current) continue;
+              if (current.style) track.style = current.style;
+              else delete track.style;
+              for (const cue of track.cues) {
+                const style = current.cues.find(candidate => candidate.id === cue.id)?.style ?? current.style;
+                if (style) cue.style = style;
+                else delete cue.style;
+              }
+            }
+            d = { ...restored, framing: d.framing, mix: d.mix };
+          } else {
+            if (d.fillerCleanup) fail("Filler removal is already on.", 409);
+            if (!d.clips.length || !selected) fail("Add a video to the timeline first.", 409);
+            const ids = [...new Set(d.clips.map(clip => clip.assetId))];
+            const transcripts = await tx.getAll(...ids.map(assetId => project.collection("transcripts").doc(assetId)));
+            const sourceWords = new Map(transcripts.map((transcript, index) => {
+              if (!transcript.exists || transcript.get("expiresAt") <= Date.now())
+                fail("Generate a fresh transcript for each clip before removing fillers.", 409);
+              return [ids[index], analysisSchema.parse(transcript.data()).words] as const;
+            }));
+            const cleaned = cutFillers(d, sourceWords);
+            if (!cleaned) fail("No filler cuts could be applied safely to this timeline.", 422);
+            d = { ...cleaned, fillerCleanup: { before: selected, applied: ref.id } };
+          }
         } else if (command.action === "hookTitle") {
           d.elements = d.elements.filter(effect => effect.id !== "opening-hook");
           if (command.enabled) {
-            const text = command.text ?? openingHook(d);
+            const text = command.text ?? suggestedHook;
             const endMs = Math.min(duration(d), 3000);
-            if (!text || !endMs) fail("Add a clip and generate captions to suggest an opening title.", 409);
+            if (!text || !endMs) fail("No strong hook was found in the captions. Check the transcript or enter a title manually.", 409);
             d.elements.push({ id: "opening-hook", kind: "title", startMs: 0, endMs, text, style: { bold: true, position: "top" } });
           }
         } else if (command.action === "captionStyle") {
@@ -452,7 +520,6 @@ export async function editor(
       }
       d = validate(draft.parse(d));
       await accessAssets(uid, p, d, tx);
-      const ref = revisions.doc();
       const info = {
         revisionId: ref.id,
         version: version + 1,

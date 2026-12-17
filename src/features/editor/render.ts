@@ -1,4 +1,6 @@
 import "server-only";
+import { isFillerWord } from "./filler-words";
+import { isDesignedCaption } from "./caption-presets";
 import { timedCaptionAss } from "./caption-ass";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -54,7 +56,7 @@ async function proposals(work: Work, input: Processing) {
         plain = w.text.toLowerCase().replace(/[^a-z]/g, "");
       if (prev && w.startMs - prev.endMs >= 500)
         cuts.push({ kind: "pause", startMs: prev.endMs, endMs: w.startMs });
-      if (/^(um+|uh+|erm+|hmm+)$/.test(plain))
+      if (isFillerWord(w.text))
         cuts.push({ kind: "filler", startMs: w.startMs, endMs: w.endMs });
       if (prev && prev.text.toLowerCase() === w.text.toLowerCase())
         cuts.push({
@@ -478,7 +480,7 @@ export async function produce(
       for (const cue of t.cues) {
         if (cue.visible === false) continue;
         const styled = { ...cue, style: { ...t.style, ...cue.style } };
-        if (styled.words?.length && styled.style.mode && styled.style.mode !== "line") timed.push(styled);
+        if (isDesignedCaption(styled.style.preset) || (styled.words?.length && styled.style.mode && styled.style.mode !== "line")) timed.push(styled);
         else labels.push(styled);
       }
       if (timed.length) {

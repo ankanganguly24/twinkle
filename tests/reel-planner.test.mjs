@@ -6,6 +6,9 @@ import {
   parseFilmingSetup,
 } from "../src/features/studio/reel-planner.ts";
 
+import { filmNowResponseSchema } from "../src/features/ideas/ideas-schema.ts";
+import { isQuickSilentSetup, quickFilmPlan } from "../src/features/studio/quick-film-plan.ts";
+
 test("plans match each saved creator focus", () => {
   const setup = parseFilmingSetup(
     "I’m sitting on a chair and have five minutes.",
@@ -83,4 +86,25 @@ test("sources are shown only for guidance with a supporting reference", () => {
     getReelPlan("Fitness", 1, setup).source.url,
     /^https:\/\/www\.acefitness\.org\//,
   );
+});
+
+test("chair, ten seconds and no speech produce one sourced silent take", () => {
+  for (const text of [
+    "am just sitting in the chair have 10 secs i cannot speak",
+    "I’m seated. I have ten seconds and can’t talk.",
+  ]) {
+    const setup = parseFilmingSetup(text, "Talking head");
+    assert.equal(setup.seconds, 10);
+    assert.equal(setup.seated, true);
+    assert.equal(isQuickSilentSetup(setup), true);
+    const plan = quickFilmPlan("Lifestyle", setup);
+    assert.equal(plan.recordingSeconds, 10);
+    assert.equal(plan.shots.length, 1);
+    assert.equal(filmNowResponseSchema.parse({ plan, poweredByAI: false }).plan.recordingSeconds, 10);
+    assert.match(plan.shots[0], /stay in your chair.*10-second.*audio muted/i);
+    assert.equal(plan.payoff, "When I stand up, I’ll write my first task.");
+    assert.match(plan.source.url, /^https:/);
+  }
+  assert.equal(isQuickSilentSetup(parseFilmingSetup("10 minutes, cannot speak", "Talking head")), false);
+  assert.equal(isQuickSilentSetup(parseFilmingSetup("10 seconds", "Talking head")), false);
 });

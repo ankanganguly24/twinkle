@@ -29,12 +29,14 @@ export const filmNowInputSchema = z
     }
   });
 
+const shot = z.string().trim().min(1).max(240);
+
 export const ideaPlanSchema = z.strictObject({
   title: ideaTitle,
   script: ideaText,
   hook: ideaText.optional(),
   payoff: ideaText.optional(),
-  shots: z.array(z.string().trim().min(1).max(240)).min(2).max(4),
+  shots: z.array(shot).min(2).max(4),
   why: z.string().trim().min(1).max(1000),
 });
 
@@ -45,10 +47,18 @@ const planSourceSchema = z.strictObject({
 });
 
 export const filmNowResponseSchema = z.object({
-  plan: ideaPlanSchema.extend({ source: planSourceSchema.optional() }).passthrough(),
+  plan: ideaPlanSchema.extend({
+    source: planSourceSchema.optional(),
+    recordingSeconds: z.int().min(1).max(30).optional(),
+    shots: z.array(shot).min(1).max(4),
+  }).passthrough().refine(plan => plan.recordingSeconds ? plan.shots.length === 1 : plan.shots.length >= 2, {
+    path: ["shots"],
+    message: "A timed one-take plan needs one shot. Other plans need at least two.",
+  }),
   poweredByAI: z.boolean(),
   mode: z.enum(["spoken", "quiet", "existing"]).optional(),
   nextIdeaAt: z.iso.datetime().optional(),
+  feedbackId: z.iso.datetime().optional(),
   evidence: z.array(z.lazy(() => youtubeIdeaSchema)).max(3).optional(),
   message: z.string().max(240).optional(),
 });

@@ -117,6 +117,15 @@ test("a creator can reload a saved edit, add a newly ready clip and download as 
     await page.reload();
     await expect(page.getByRole("heading", { name: "Timeline · 1 clips" })).toBeVisible();
     await page.getByRole("button", { name: "Export", exact: true }).click();
+    await expect(page.getByRole("link", { name: "View token balance" })).toHaveAttribute("href", "/dashboard/plans#coupon");
+    const hdExport = page.waitForResponse(response =>
+      response.url().endsWith("/exports") && response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Export MP4 · 1080p" }).click();
+    expect((await hdExport).status()).toBe(202);
+    await expect(page.getByText("1080p export queued.", { exact: true })).toBeVisible();
+    expect(await (await page.request.get("/api/pricing/wallet", { headers: { authorization } })).json())
+      .toMatchObject({ balance: 0 });
     const transfer = page.waitForResponse(response => response.url().includes("&download="));
     const downloadEvent = page.waitForEvent("download", { timeout: 10_000 });
     await page.getByRole("button", { name: "Download", exact: true }).click();

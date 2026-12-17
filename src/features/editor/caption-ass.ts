@@ -1,4 +1,5 @@
-import { captionDisplay } from "./caption-display";
+import { captionGradientBand, captionPosition, isDesignedCaption } from "./caption-presets.ts";
+import { captionDisplay } from "./caption-display.ts";
 import type { Track } from "./schema";
 
 type Cue = Track["cues"][number];
@@ -20,15 +21,22 @@ function assText(value: string) {
 
 export function timedCaptionAss(cues: Cue[], width: number, height: number) {
   const events: string[] = [];
-  for (const cue of cues) {
+  for (const [index, cue] of cues.entries()) {
     const style = cue.style;
-    const position = style?.position === "top" ? 8 : style?.position === "center" ? 5 : 2;
+    const preset = style?.preset;
+    const designed = isDesignedCaption(preset);
+    const placement = captionPosition(preset, style?.position, index);
+    const position = placement === "top" ? 8 : placement === "center" ? 5 : 2;
     const margin = Math.round(height * (position === 8 ? 0.10 : 0.15));
-    const color = style?.color ? assColor(style.color) : "&HFFFFFF&";
-    const highlight = style?.highlight ? assColor(style.highlight) : "&H2D52FE&";
+    const lime = "&H61FFDE&";
+    const sky = "&HFFE975&";
+    const color = style?.color ? assColor(style.color) : preset === "contrast" ? "&HCFC5C0&" : "&HFFFFFF&";
+    const highlight = style?.highlight ? assColor(style.highlight) : preset === "roaming" ? sky :
+      preset === "contrast" ? "&HFFFFFF&" : designed ? lime : "&H2D52FE&";
+    const fontSize = designed ? Math.round(height * ((style?.size ?? 44) / 800)) : style?.size ?? Math.round(height / 24);
     const mode = style?.mode;
     const bounds = new Set([cue.startMs, cue.endMs]);
-    for (const word of cue.words ?? []) {
+    for (const word of mode === "line" ? [] : cue.words ?? []) {
       if (word.startMs > cue.startMs && word.startMs < cue.endMs) bounds.add(word.startMs);
       if (word.endMs > cue.startMs && word.endMs < cue.endMs) bounds.add(word.endMs);
     }
@@ -37,14 +45,30 @@ export function timedCaptionAss(cues: Cue[], width: number, height: number) {
       if (timestamp(times[i]) === timestamp(times[i + 1])) continue;
       const words = captionDisplay({ ...cue, mode }, times[i]);
       if (!words.length) continue;
-      const line = words.map(word => word.highlight
-        ? `{\\c${highlight}}${assText(word.text)}{\\c${color}}` : assText(word.text)).join(" ");
+      const line = words.map(word => {
+        if (preset === "gradient") {
+          const palette = [lime, "&H89F9C4&", "&HB0F4AA&", "&HD8EE8F&", sky];
+          const letters = Array.from(word.text);
+          return letters.map((character, offset) =>
+            `{\\c${palette[captionGradientBand(offset, letters.length)]}}${assText(character)}`).join("");
+        }
+        if (!word.highlight) return assText(word.text);
+        const accent = preset === "spotlight" ? `\\fs${Math.round(fontSize * 1.52)}` :
+          preset === "scribble" ? "\\u1" : preset === "editorial-mix" ? "\\i0\\b1" : "";
+        const reset = preset === "editorial-mix" ? "\\i1" : "";
+        return `{\\c${highlight}${accent}}${assText(word.text)}{\\c${color}\\fs${fontSize}\\u0${reset}}`;
+      }).join(" ");
+      const scrollX = (ms: number) => Math.round(width * (0.41 + 0.18 * (ms - cue.startMs) / (cue.endMs - cue.startMs)));
+      const y = Math.round(height / 2);
+      const motion = preset === "scroll"
+        ? `\\move(${scrollX(times[i])},${y},${scrollX(times[i + 1])},${y})`
+        : "";
+      const italic = preset === "editorial-mix" ? "\\i1" : "";
       const animation = style?.animation === "fade"
         ? "\\fad(140,80)"
         : style?.animation === "pop"
           ? "\\fscx88\\fscy88\\t(0,160,\\fscx100\\fscy100)"
           : "";
-      const preset = style?.preset;
       const presetTags = preset === "punchy" || preset === "headline"
         ? "\\bord3\\shad1"
         : preset === "paper"
@@ -54,7 +78,7 @@ export function timedCaptionAss(cues: Cue[], width: number, height: number) {
             : preset === "karaoke"
               ? "\\bord2\\shad1"
               : "\\bord2\\shad0";
-      const tags = `{\\an${position}\\fn${style?.font ?? "Inter"}\\fs${style?.size ?? Math.round(height / 24)}\\b${style?.bold ? 1 : 0}\\c${color}${presetTags}${animation}}`;
+      const tags = `{\\an${position}\\fn${style?.font ?? "Inter"}\\fs${fontSize}\\b${style?.bold ? 1 : 0}\\c${color}${presetTags}${animation}${motion}${italic}}`;
       events.push(`Dialogue: 0,${timestamp(times[i])},${timestamp(times[i + 1])},Base,,0,0,${margin},,${tags}${line}`);
     }
   }

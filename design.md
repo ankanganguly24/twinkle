@@ -23,6 +23,10 @@ The seven reference colors are defined once in src/app/globals.css. This table d
 | secondary | globalColors.cream | #F8F1EA | selected tool |
 | border | globalColors.line | #E4E4E4 | rules and separators |
 | card | globalColors.surface | #FFFFFF | panels, photo frames and reverse text |
+| studio | — | #F3F5F2 | dashboard canvas |
+| warning | — | #AD241C | low or exhausted coupon availability |
+| caption-lime / caption-sky | — | #DEFF61 / #75E9FF | dynamic caption emphasis |
+| caption-muted | — | #C0C5CF | inactive contrast captions |
 
 Use semantic utility names such as bg-primary and text-foreground. SVG and inline styles can use globalColors from src/lib/colors.ts. The standalone favicon mirrors the primary token because it renders outside the document. Keep normal-size text in ink on orange. Keep small text on light backgrounds dark enough for 4.5:1 contrast. Reserve orange on paper for large emphasis and non-essential decoration. Never communicate state by hue alone.
 
@@ -34,6 +38,10 @@ Use semantic utility names such as bg-primary and text-foreground. SVG and inlin
 - Marketing content caps at 1160 px with 5% side margins below that. Space on a 4 px grid. Prefer 8, 16, 24, 32, 48, 64 and 96 px. The studio can fill the viewport.
 - Square buttons, thin borders, flat cards. Round the switch thumb and decorative shapes only. Use shadows for physical layers and the player. Keep primary actions at least 44 px high.
 - Keep keyboard focus visible, label inputs and switches, support reduced motion, use descriptive alt text for meaningful images and hide duplicate decorative imagery from assistive technologies.
+
+## Studio dashboard
+
+The shared workspace uses a sidebar with page search, a breadcrumb, and a persistent account row on desktop. Today pairs an account activity summary with a daily idea, a recent draft list and a recording rail. On phones, panels stack and the four main studio destinations sit in a bottom bar. The studio sits on a solid canvas, and its links stay inside the signed-in workspace.
 
 ## Component ownership
 

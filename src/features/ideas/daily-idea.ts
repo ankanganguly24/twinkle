@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { projectStore } from "@/features/projects/project-store";
 import type { Profile } from "@/features/account/profile";
 import { getReelPlan, parseFilmingSetup, reelResearchTopic } from "@/features/studio/reel-planner";
+import { isQuickSilentSetup, quickFilmPlan } from "@/features/studio/quick-film-plan";
 import { readCreatorMemory } from "./creator-memory";
 import { preferenceContext } from "./creator-memory-schema";
 import { consumeIdeaProviderRequest } from "./idea-limits";
@@ -20,12 +21,27 @@ export async function getDailyIdea(uid: string, profile: Profile, setupText: str
   const now = Date.now();
   const lease = randomUUID();
   const setup = parseFilmingSetup(setupText, profile.format);
+  const quick = isQuickSilentSetup(setup);
   const claim = await db.runTransaction(async (tx) => {
     const data = (await tx.get(ref)).data();
     const cached = filmNowResponseSchema.safeParse(data?.idea);
-    if (cached.success && cached.data.nextIdeaAt && Date.parse(cached.data.nextIdeaAt) > now &&
-        (cached.data.plan.source || (data?.researchVersion === researchVersion && cached.data.evidence?.length)))
-      return { kind: "ready", idea: cached.data } as const;
+    const active = cached.success && cached.data.nextIdeaAt && Date.parse(cached.data.nextIdeaAt) > now &&
+      (cached.data.plan.source || (data?.researchVersion === researchVersion && cached.data.evidence?.length))
+      ? cached.data : undefined;
+    if (active && (readOnly || !quick || active.plan.recordingSeconds !== undefined))
+      return { kind: "ready", idea: active } as const;
+    if (!readOnly && quick) {
+      const idea = filmNowResponseSchema.parse({
+        plan: quickFilmPlan(profile.niche, setup),
+        poweredByAI: false,
+        evidence: [],
+        mode: setup.existing ? "existing" : "quiet",
+        ...(active && { feedbackId: new Date(now).toISOString() }),
+        nextIdeaAt: active?.nextIdeaAt ?? new Date(now + 86_400_000).toISOString(),
+      });
+      tx.set(ref, { idea, index: data?.index ?? 0, researchVersion });
+      return { kind: "ready", idea } as const;
+    }
     if (typeof data?.leaseUntil === "number" && data.leaseUntil > now)
       return { kind: "pending" } as const;
     if (readOnly) return { kind: "empty" } as const;

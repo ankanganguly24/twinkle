@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { captionDisplay } from "@/features/editor/caption-display";
-import { captionPresets } from "@/features/editor/caption-presets";
+import { captionPosition, isDesignedCaption } from "@/features/editor/caption-presets";
+import { CaptionLine } from "./caption-line";
 import { requestAssetPlayback } from "@/features/media/media-client";
 
 export type PreviewRange = { assetId: string; startMs: number; endMs: number };
@@ -108,11 +109,15 @@ export function FirstCutPreview({ projectId, ranges, captions, zooms, title, aud
     return () => cancelAnimationFrame(frame);
   }, [activeIndex, playing, ranges, total, syncAudio]);
 
-  const cue = captions.find(item => time >= item.startMs && time < item.endMs);
+  const cueIndex = captions.findIndex(item => time >= item.startMs && time < item.endMs);
+  const cue = captions[cueIndex];
   const caption = cue && captionDisplay(cue, time);
   const zoom = zooms.find(item => item.startMs <= time && time < item.endMs);
   const scale = zoom ? 1 + (((zoom.style?.size ?? 120) / 100) - 1) * Math.min(1, (time - zoom.startMs) / 250, (zoom.endMs - time) / 250) : 1;
-  const captionPreset = cue && captionPresets.find((item) => item.id === cue.style?.preset) || captionPresets[0];
+  const preset = cue?.style?.preset;
+  const captionPlacement = captionPosition(preset, cue?.position, cueIndex);
+  const scrollPercent = cue ? -9 + 18 * (time - cue.startMs) / Math.max(1, cue.endMs - cue.startMs) : 0;
+  const captionPositionClass = captionPlacement === "top" ? "top-[10%]" : captionPlacement === "center" ? "top-1/2 -translate-y-1/2" : "bottom-[15%]";
   if (!assetId || !total || !activeRange) return null;
   return (
     <div className="grid gap-3">
@@ -130,15 +135,17 @@ export function FirstCutPreview({ projectId, ranges, captions, zooms, title, aud
           onEnded={() => setPlaying(false)} onError={() => setError("Preview stopped loading.")}
           className="size-full object-contain" style={{ transform: `scale(${scale})` }} />}
         {title && time >= title.startMs && time < title.endMs && <p className="absolute inset-x-3 top-[10%] text-center font-bold [text-shadow:0_1px_4px_var(--color-foreground)]">{title.text}</p>}
-        {cue && caption?.length ? <p key={cue.id} className={`absolute inset-x-2 text-center ${cue.style?.animation === "fade" ? "caption-fade" : cue.style?.animation === "pop" ? "caption-pop" : ""} ${cue.position === "top" ? "top-[10%]" : cue.position === "center" ? "top-1/2" : "bottom-[15%]"}`}>
-          <span className={`inline-block max-w-full whitespace-pre-wrap px-2 py-1 text-sm ${captionPreset.className}`}>{caption.map((word, index) =>
-            <span key={index} className={word.highlight ? "text-primary" : undefined}>{index > 0 ? " " : ""}{word.text}</span>)}</span>
-        </p> : null}
+        {cue && caption?.length ? <div className={`pointer-events-none absolute inset-x-2 text-center ${isDesignedCaption(preset) ? "text-[clamp(1rem,2.3vw,2rem)]" : "text-sm"} ${captionPositionClass}`}>
+          <div key={cue.id} className={`${cue.style?.animation === "fade" ? "caption-fade" : cue.style?.animation === "pop" ? "caption-pop" : ""} ${preset === "scroll" ? "caption-scroll" : ""}`}
+            style={preset === "scroll" ? { "--caption-scroll-offset": `${scrollPercent}%` } as CSSProperties : undefined}>
+            <CaptionLine preset={preset} words={caption} />
+          </div>
+        </div> : null}
       </div>
       {error ? <div className="flex items-center gap-2">
         <p role="alert">{error}</p><Button variant="outline" onClick={() => { setError(""); setUrls({}); setLoadVersion(v => v + 1); setRetry(v => v + 1); }}>Reload preview</Button>
       </div> : <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" disabled={!url} onClick={() => {
+        <Button variant="outline" size="icon" aria-label={playing ? "Pause preview" : "Play edited preview"} disabled={!url} onClick={() => {
           const el = video.current;
           if (!el) return;
           if (!el.paused) el.pause();
@@ -146,7 +153,7 @@ export function FirstCutPreview({ projectId, ranges, captions, zooms, title, aud
             if (time >= total - 50) seek(0);
             void el.play().catch(() => setError("Couldn’t play the preview."));
           }
-        }}>{playing ? <><Pause className="size-4" /> Pause preview</> : <><Play className="size-4" /> Play edited preview</>}</Button>
+        }}>{playing ? <Pause aria-hidden /> : <Play aria-hidden />}</Button>
         <input className="min-w-16 flex-1 accent-primary" aria-label="Preview position" type="range"
           min={0} max={total} step={10} value={time} onChange={event => seek(Number(event.target.value))} />
         <span className="text-xs tabular-nums">{(time / 1000).toFixed(1)} / {(total / 1000).toFixed(1)}s</span>

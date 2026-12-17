@@ -159,6 +159,7 @@ export const draft = z.strictObject({
   tracks: z.array(track.extend({ id })).max(12).default([]),
   thumbnail: thumbnail.optional(),
   firstCut: firstCut.optional(),
+  fillerCleanup: z.strictObject({ before: id, applied: id }).optional(),
 });
 export type Edit = z.infer<typeof draft>;
 export type Track = z.infer<typeof track>;

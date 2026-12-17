@@ -1,5 +1,1 @@
-import { SessionPage } from "@/features/account/session";
-
-export default function Page() {
-  return <SessionPage screen="project-drafts" />;
-}
+export default function Page() { return null; }

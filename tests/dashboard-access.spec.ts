@@ -8,7 +8,7 @@ test("signed-out visitors cannot open any studio page with a forged guest sessio
       name: "Guest", niche: "Fitness", format: "Talking head", language: "English",
     }));
   });
-  for (const path of ["/dashboard", "/dashboard/editor", "/dashboard/projects", "/dashboard/ideas", "/dashboard/help", "/dashboard/profile", "/onboarding"]) {
+  for (const path of ["/dashboard", "/dashboard/editor", "/dashboard/projects", "/dashboard/ideas", "/dashboard/help", "/dashboard/profile", "/dashboard/plans", "/onboarding"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole("navigation", { name: "Quick navigation" })).toHaveCount(0);

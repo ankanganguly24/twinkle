@@ -22,7 +22,7 @@ test("planned pricing to studio with local recording", async ({
     .getByText("Pricing")
     .click();
   await expect(
-    page.getByRole("heading", { name: "Normal", exact: true }),
+    page.getByRole("heading", { name: "Free", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Creator", exact: true }),

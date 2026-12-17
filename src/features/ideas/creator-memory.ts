@@ -22,7 +22,7 @@ export async function saveCreatorFeedback(uid: string, feedback: FeedbackInput) 
     if (feedback.kind === "daily") {
       const daily = await tx.get(db.collection("dailyIdeas").doc(uid));
       const result = filmNowResponseSchema.safeParse(daily.data()?.idea);
-      if (!result.success || result.data.nextIdeaAt !== feedback.id)
+      if (!result.success || (result.data.feedbackId ?? result.data.nextIdeaAt) !== feedback.id)
         throw new IdeaApiError(404, "This daily idea is no longer available.");
       title = result.data.plan.title;
     } else {

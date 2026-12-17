@@ -3,7 +3,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight, Menu } from "lucide-react";
 import { Brand } from "@/components/brand";
-import { useAccountStatus } from "@/features/account/use-account-status";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,8 +18,6 @@ const links = [
 ];
 export function MarketingHeader() {
   const path = usePathname();
-  const status = useAccountStatus();
-  const signedIn = status === "signed-in";
   return (
     <header className="wrap marketing-nav border-b border-foreground/25">
       <Brand />
@@ -40,15 +37,15 @@ export function MarketingHeader() {
         ))}
       </nav>
       <div className="flex gap-3 items-center">
-        {!signedIn && <Link
+        <Link
           className="hidden sm:block font-ui font-medium text-sm mr-3"
           href="/login"
         >
           Log in
-        </Link>}
+        </Link>
         <Button asChild className="max-sm:px-3">
-          <Link href={signedIn ? "/dashboard" : "/signup"}>
-            {signedIn ? "Open studio" : "Get started"} <ArrowUpRight />
+          <Link href="/signup">
+            Get started <ArrowUpRight />
           </Link>
         </Button>
         <Dialog>
@@ -64,7 +61,7 @@ export function MarketingHeader() {
           </DialogTrigger>
           <DialogContent aria-describedby={undefined}>
             <DialogTitle>Menu</DialogTitle>
-            {[...links, ...(signedIn ? [["Open studio", "/dashboard"]] : [["Log in", "/login"]])].map(([text, url]) => (
+            {[...links, ["Log in", "/login"]].map(([text, url]) => (
               <DialogClose asChild key={url}>
                 <Link className="py-2" href={url}>
                   {text}

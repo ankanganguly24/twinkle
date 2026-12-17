@@ -79,6 +79,17 @@ test("Today preserves the daily idea through reload, profile changes and editing
   await page.locator('input[type="file"]').setInputFiles("public/squat-demo.mp4");
   await page.getByRole("button", { name: "Continue to editor" }).click();
   await expect(page.getByRole("tab", { name: "Script" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Today", exact: true }).first().click();
+  await page.getByText("Only have a few seconds?", { exact: true }).click();
+  await page.getByRole("textbox", { name: "Your filming setup" }).fill("am just sitting in the chair have 10 secs i cannot speak");
+  await page.getByRole("button", { name: "Fit to my setup" }).click();
+  await expect(page.getByText("10 seconds · One shot · No talking")).toBeVisible();
+  await expect(page.getByText(/Stay in your chair/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Implementation Intentions: Strong Effects of Simple Plans" })).toBeVisible();
+  await expect(page.locator("time[datetime=" + JSON.stringify(nextAt) + "]")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("10 seconds · One shot · No talking")).toBeVisible();
+
 });
 
 test("an unsupported recommendation leaves the daily slot open", async ({ page }) => {
@@ -99,4 +110,22 @@ test("an unsupported recommendation leaves the daily slot open", async ({ page }
   await expect(page.getByRole("button", { name: "Make this video" })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("button", { name: "Get today’s idea" })).toBeEnabled();
+});
+
+test("a new lifestyle creator gets a usable silent idea from the exact ten-second prompt", async ({ page }) => {
+  await page.goto("/signup");
+  await createTestAccount(page);
+  await page.getByPlaceholder("First name or creator name").fill("Mira");
+  for (const choice of ["Lifestyle", "Talking head", "English"]) {
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: new RegExp(choice) }).click();
+  }
+  await page.getByRole("button", { name: "Open studio" }).click();
+  await page.getByRole("textbox", { name: "What can you film right now?" }).fill("am just sitting in the chair have 10 secs i cannot speak");
+  await page.getByRole("button", { name: "Get today’s idea" }).click();
+  await expect(page.getByText("10 seconds · One shot · No talking")).toBeVisible();
+  await expect(page.getByText("When I stand up, I’ll write my first task.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Implementation Intentions: Strong Effects of Simple Plans" })).toBeVisible();
+  await page.getByRole("button", { name: "Make this video" }).click();
+  await expect(page).toHaveURL("/dashboard/editor?brief=1");
 });
