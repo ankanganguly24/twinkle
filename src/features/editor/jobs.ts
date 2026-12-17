@@ -71,6 +71,7 @@ export const processing = z.strictObject({
   }).optional(),
   options: z
     .strictObject({
+      speechAnalysis: z.boolean(),
       noiseReduction: z.number().min(0).max(1),
       normalize: z.boolean(),
       style,
@@ -534,7 +535,7 @@ export async function runEditorJob(jobId: string) {
       if (work.processInput?.operation === "transcribe") {
         const col = projectRef(work.uid, work.p).collection("transcripts");
         const data = { ...result.result, assetId: work.assetId, expiresAt };
-        tx.set(col.doc(work.assetId), data);
+        tx.set(col.doc(work.assetId), data, { merge: true });
         tx.set(col.doc("latest"), data);
       }
       tx.update(ref, {

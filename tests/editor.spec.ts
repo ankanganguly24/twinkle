@@ -225,12 +225,7 @@ test("first cut survives refresh, preserves revision boundaries, and restores ca
   await expect(page.getByRole("heading", { name: "Hey, Alex." })).toBeVisible();
   await page.goto("/dashboard/editor?project=" + encodeURIComponent(owner.projectId));
   await page.getByRole("tab", { name: "AI Tools", exact: true }).click();
-  const panel = page.getByRole("region", { name: "Trim long pauses" });
-  await expect(panel.getByText(/Quiet pause/)).toBeVisible();
-  await panel.getByRole("switch", { name: "Trim long pauses" }).click();
-  await expect(panel.getByRole("switch", { name: "Trim long pauses" })).toHaveAttribute("aria-checked", "true");
-  await expect(panel.getByRole("button", { name: "Restore this cut" })).toBeVisible();
-  const applied = await (await request.get(base + "/edit", { headers: owner.headers })).json();
+  const applied = await change(0, { action: "applyFirstCut", jobId });
   expect(applied.version).toBe(1);
   await change(0, { action: "setZoom", enabled: true }, 412);
   await change(1, { action: "applyFirstCut", jobId }, 412);
@@ -319,11 +314,12 @@ test("transcript filler cuts save a new editable revision and can be undone", as
   expect((await apply()).status()).toBe(409);
   await db.collection("accounts").doc(owner.uid).collection("projects").doc(owner.projectId)
     .collection("transcripts").doc(assetId).set({
-      assetId, expiresAt, language: "en",
+      assetId, expiresAt, language: "en", speechAnalysisVersion: 1,
+      speech: [{ startMs: 30, endMs: 370 }, { startMs: 450, endMs: 750 }, { startMs: 1310, endMs: 1900 }],
+      fillers: [{ text: "umm", startMs: 450, endMs: 750, confidence: 0.81 }],
       words: [
         { text: "Keep", startMs: 60, endMs: 350 },
-        { text: "umm", startMs: 450, endMs: 750 },
-        { text: "your heels planted.", startMs: 900, endMs: 1700 },
+        { text: "your heels planted.", startMs: 1350, endMs: 1700 },
       ],
     });
   await db.collection("profiles").doc(owner.uid).set({ name: "Mira", niche: "Fitness", format: "Talking head", language: "English" });
@@ -347,12 +343,24 @@ test("transcript filler cuts save a new editable revision and can be undone", as
   expect((await apply()).status()).toBe(412);
   expect((await apply(owner, 2)).status()).toBe(409);
   await expect(filler).toBeChecked();
-  const restore = page.waitForResponse(response => response.url().endsWith(base + "/edit") && response.request().method() === "PATCH");
+  const patch = () => page.waitForResponse(response => response.url().endsWith(base + "/edit") && response.request().method() === "PATCH");
+  const pause = page.getByRole("switch", { name: "Trim long pauses" });
+  const pauseSave = patch();
+  await pause.click();
+  expect((await (await pauseSave).json()).edit.speechTiming).toMatchObject({ fillers: 1, pauses: 1 });
+  await expect(pause).toBeChecked();
+  const restore = patch();
   await filler.click();
   const undo = await restore;
   await expect(filler).not.toBeChecked();
   expect(undo.status()).toBe(200);
-  const restored = (await undo.json()).edit;
+  const paused = (await undo.json()).edit;
+  expect(paused.speechTiming).toMatchObject({ fillers: 0, pauses: 1 });
+  expect(paused.clips[0]).toMatchObject({ startMs: 0, endMs: 850 });
+  const restorePauses = patch();
+  await pause.click();
+  const restored = (await (await restorePauses).json()).edit;
+  await expect(pause).not.toBeChecked();
   expect(restored.clips).toEqual(original.edit.clips);
   expect(restored.tracks).toEqual(original.edit.tracks);
 });

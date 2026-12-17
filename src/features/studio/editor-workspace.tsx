@@ -7,7 +7,8 @@ import { hdExportTokens } from "@/features/pricing/offers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { FirstCutPanel, previewEditSchema, type PreviewEdit } from "./first-cut-panel";
+import { FirstCutPanel, previewEditSchema } from "./first-cut-panel";
+import { ProcessedPreview } from "./processed-preview";
 import { FirstCutPreview, type PreviewAudio } from "./first-cut-preview";
 import { captionModes, type CaptionMode } from "@/features/editor/caption-display";
 import { captionPresets, type CaptionPreset } from "@/features/editor/caption-presets";
@@ -86,16 +87,16 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
   const [error, setError] = useState("");
   const [outOfTokens, setOutOfTokens] = useState(false);
 
-  const [proposal, setProposal] = useState<PreviewEdit | null>(null);
   const [hookText, setHookText] = useState<string>();
   const [zoomPreset, setZoomPreset] = useState<"subtle" | "punch" | "rhythmic" | "cinematic" | "dynamic">("punch");
   const savingStyle = useRef(false);
-  const viewed = useMemo(() => proposal ?? previewEditSchema.safeParse(edit?.edit).data, [edit, proposal]);
+  const viewed = useMemo(() => previewEditSchema.safeParse(edit?.edit).data, [edit]);
   const activeTrack = viewed?.tracks.find(track => track.id.startsWith("auto-")) ?? viewed?.tracks[0];
   const zooms = viewed?.elements.filter(effect => effect.kind === "zoom" && effect.enabled !== false);
   const zoomPresetApplied = zooms?.[0]?.style?.preset === `zoom-${zoomPreset}`;
   const hook = viewed?.elements.find(effect => effect.id === "opening-hook" && effect.enabled !== false);
   const mixSettings = mixSettingsSchema.parse(edit?.edit.mix ?? {});
+  const cleanedRevision = (mixSettings.noiseReduction ?? 0) > 0 ? edit?.revisionId : null;
   const videoAssets = assets.filter((asset) => asset.state === "ready" && asset.type.startsWith("video/"));
   const audioAssets = assets.filter((asset) => asset.state === "ready" && asset.type.startsWith("audio/"));
   const audioElements = useMemo<PreviewAudio[]>(() => (viewed?.elements ?? []).flatMap((effect) =>
@@ -109,6 +110,10 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
       onPreview(null);
       return;
     }
+    if (cleanedRevision) {
+      onPreview(<ProcessedPreview key={cleanedRevision} projectId={projectId} revisionId={cleanedRevision} />);
+      return;
+    }
     const title = viewed.elements.find(effect => effect.id === "opening-hook" && effect.enabled !== false);
     onPreview(<FirstCutPreview key={`${projectId}-${ranges.map(range => `${range.assetId}:${range.startMs}:${range.endMs}`).join(",")}`}
       projectId={projectId} ranges={ranges}
@@ -120,7 +125,7 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
       zooms={viewed.elements.filter(effect => effect.kind === "zoom" && effect.enabled !== false)}
       audio={audioElements}
       title={title?.text ? { ...title, text: title.text } : undefined} />);
-  }, [activeTrack, audioElements, onPreview, projectId, viewed]);
+  }, [activeTrack, audioElements, cleanedRevision, onPreview, projectId, viewed]);
   useEffect(() => () => onPreview(null), [onPreview]);
 
   useEffect(() => {
@@ -192,25 +197,26 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
     return getEdit(projectId);
   }
 
-  async function prepareSpeech(clips: { assetId: string }[]) {
+  async function prepareSpeech(clips: { assetId: string }[], speechAnalysis = false) {
     const controller = new AbortController();
     jobAbort.current = controller;
     for (const assetId of new Set(clips.map(clip => clip.assetId))) {
       try {
-        await getTranscript(projectId, assetId);
+        const stored = await getTranscript(projectId, assetId);
+        if (!speechAnalysis || stored.speechAnalysisVersion === 1) continue;
       } catch (reason) {
         if (!(reason instanceof EditorRequestError) || ![404, 410].includes(reason.status)) throw reason;
-        setMessage("Listening to your video…");
-        const job = await requestEditorJob(projectId, "processing-jobs", { operation: "transcribe", assetId });
-        await waitForResult(projectId, job.jobId, controller.signal, "speech recognition");
       }
+      setMessage("Listening to your video…");
+      const job = await requestEditorJob(projectId, "processing-jobs", { operation: "transcribe", assetId, options: { speechAnalysis } });
+      await waitForResult(projectId, job.jobId, controller.signal, "speech recognition");
     }
   }
 
-  async function toggleFillers(enabled: boolean) {
+  async function toggleSpeechTiming(action: "removeFillers" | "trimPauses", enabled: boolean) {
     if (!edit || !viewed?.clips.length) throw new Error("Add a video to the timeline first.");
-    if (enabled) await prepareSpeech(viewed.clips);
-    await patchEdit(projectId, edit.etag, { action: "removeFillers", enabled });
+    if (enabled) await prepareSpeech(viewed.clips, true);
+    await patchEdit(projectId, edit.etag, { action, enabled });
     await refresh();
   }
 
@@ -415,7 +421,7 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
                   <option value="subtle">Subtle</option><option value="punch">Punch</option><option value="rhythmic">Rhythmic</option><option value="cinematic">Cinematic</option><option value="dynamic">Dynamic</option>
                 </select>
               </label>
-              <Button variant="outline" disabled={busy || !!proposal} onClick={() => void run(
+              <Button variant="outline" disabled={busy} onClick={() => void run(
                 () => applySpeechEffect("autoZoom", !zooms?.length || !zoomPresetApplied, undefined, zoomPreset),
                 !zooms?.length || !zoomPresetApplied ? "Auto zooms applied to your timeline." : "Auto zooms removed.",
               )}>{zooms?.length ? zoomPresetApplied ? "Remove auto zooms" : "Apply this zoom style" : "Apply auto zooms"}</Button>
@@ -424,7 +430,7 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
           <div className="grid gap-3 pb-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><p className="font-semibold">AI Hook Title</p><p className="text-sm text-muted-foreground">Compares candidate hooks using the transcript of your edit.</p></div>
-              <Button variant="outline" disabled={busy || !!proposal} onClick={() => void run(async () => {
+              <Button variant="outline" disabled={busy} onClick={() => void run(async () => {
                 await applySpeechEffect("hookTitle", true);
                 setHookText(undefined);
               }, "Opening title saved.")}>Suggest title</Button>
@@ -434,30 +440,38 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
                 onChange={event => setHookText(event.target.value)} />
             </label>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" disabled={busy || !!proposal || !(hookText ?? hook?.text)?.trim()}
+              <Button size="sm" variant="outline" disabled={busy || !(hookText ?? hook?.text)?.trim()}
                 onClick={() => void run(() => applySpeechEffect("hookTitle", true, (hookText ?? hook?.text)?.trim()), "Opening title saved.")}>Save title</Button>
-              {hook && <Button size="sm" variant="ghost" disabled={busy || !!proposal} onClick={() => void run(async () => {
+              {hook && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => {
                 await applySpeechEffect("hookTitle", false);
                 setHookText(undefined);
               }, "Opening title removed.")}>Remove title</Button>}
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><p className="font-semibold">Clean up speech</p><p className="text-sm text-muted-foreground">Reduce steady background noise and balance voice level.</p></div>
+            <div><p className="font-semibold">Clean up speech</p><p className="text-sm text-muted-foreground">Reduce background noise and ringing while preserving speech.</p></div>
             <Switch aria-label="Clean up speech" checked={Number(mixSettings.noiseReduction ?? 0) > 0}
-              disabled={busy || !!proposal || !edit.revisionId}
+              disabled={busy || !edit.revisionId}
               onCheckedChange={(checked) => void run(async () => {
                 await updateMix(projectId, edit.etag, { noiseReduction: checked ? 0.5 : 0, normalize: checked });
                 await refresh();
-              }, checked ? "Speech cleanup is on for the next preview and export." : "Speech cleanup is off.")} />
+              }, checked ? "Speech cleanup is on. The preview is rendering." : "Speech cleanup is off.")} />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t py-4">
             <div><p className="font-semibold">Remove filler words</p><p className="text-sm text-muted-foreground">Cuts clear ums and uhs from the video. Turn it off to restore them.</p></div>
-            <Switch aria-label="Remove filler words" checked={!!viewed?.fillerCleanup} disabled={busy || !!proposal || !viewed?.clips.length}
-              onCheckedChange={enabled => void run(() => toggleFillers(enabled), enabled ? "Filler words removed from your timeline." : "Filler words restored.")} />
+            <Switch aria-label="Remove filler words" checked={!!(viewed?.speechTiming?.fillers || viewed?.fillerCleanup)} disabled={busy || !viewed?.clips.length}
+              onCheckedChange={enabled => void run(() => toggleSpeechTiming("removeFillers", enabled), enabled ? "Filler words removed from your timeline." : "Filler words restored.")} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t py-4">
+            <div><p className="font-semibold">Trim long pauses</p><p className="text-sm text-muted-foreground">
+              {viewed?.speechTiming?.pauses ? `${viewed.speechTiming.pauses} pauses shortened.` : "Shorten gaps between spoken phrases."}
+            </p></div>
+            <Switch aria-label="Trim long pauses" checked={!!viewed?.speechTiming?.pauses}
+              disabled={busy || !viewed?.clips.length}
+              onCheckedChange={enabled => void run(() => toggleSpeechTiming("trimPauses", enabled), enabled ? "Long pauses shortened." : "Pauses restored.")} />
           </div>
         </div>
-        <FirstCutPanel projectId={projectId} edit={edit} assets={assets} jobs={jobs} refresh={refresh} onProposal={setProposal} />
+        <FirstCutPanel projectId={projectId} edit={edit} jobs={jobs} refresh={refresh} />
       </>}
       <div hidden={tool !== "cut"} className="grid gap-4 [&[hidden]]:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">Timeline · {(edit.edit.clips as unknown[]).length} clips</h3><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy || !edit.revisionId || !videoAssets.length} onClick={() => void run(async () => { const asset = videoAssets[0]; if (!asset) return; await requestEditorJob(projectId, "processing-jobs", { operation: "suggest_cuts", assetId: asset.id, revisionId: edit.revisionId }); setJobs((await listEditorJobs(projectId)).exports as Job[]); }, "Cut suggestions queued. Transcribe this source first.")}>Suggest cuts</Button></div><Button size="sm" variant="outline" disabled={busy} onClick={() => void run(async () => { setEdit(await replaceEdit(projectId, edit.etag, edit.edit)); await refresh(); }, "Complete draft saved.")}>Save full draft</Button></div><label className="flex items-center gap-2 text-sm">Frame <select className="min-h-10 border bg-background px-2" value={String((edit.edit.framing as { ratio?: string } | undefined)?.ratio ?? "9:16")} onChange={(event) => void run(() => updateEdit([{ op: "frame", framing: { ratio: event.target.value, mode: "fit", safeArea: true } }]), "Frame updated.")}><option>9:16</option><option>4:5</option><option>1:1</option><option>16:9</option></select></label></div>

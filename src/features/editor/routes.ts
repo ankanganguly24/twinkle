@@ -1,5 +1,5 @@
 import "server-only";
-import { cutFillers } from "./filler-words";
+import { applySpeechTiming } from "./speech-timing";
 import { pickResearchedHook } from "./hook-research";
 import { hookResearch, openingHook, planSpeechZooms } from "./speech-effects";
 import { after, NextResponse, type NextRequest } from "next/server";
@@ -279,8 +279,8 @@ export async function editor(
     if (action === "exports" || action === "previews") {
       if (method === "POST") {
         const job = await enqueue(uid, p, input, key(req), action);
-        if (action === "exports" && (input?.format === "thumbnail" ||
-          (process.env.NODE_ENV === "development" && job.firstCutExport)))
+        if (action === "previews" || (action === "exports" && (input?.format === "thumbnail" ||
+          (process.env.NODE_ENV === "development" && job.firstCutExport))))
           after(() => runEditorJob(job.jobId));
         const { jobId, exportId, state } = job;
         return reply({ jobId, exportId, state }, 202);
@@ -424,12 +424,23 @@ export async function editor(
           if (command.enabled && !zooms.length) fail("No timed speech long enough for a zoom was found.", 409);
           d.elements = d.elements.filter(effect => effect.id !== "auto-zoom" && !effect.id.startsWith("speech-zoom-"));
           d.elements.push(...zooms);
-        } else if (command.action === "removeFillers") {
-          if (!command.enabled) {
-            const cleanup = d.fillerCleanup;
-            if (!cleanup) fail("Filler removal is already off.", 409);
+        } else if (command.action === "removeFillers" || command.action === "trimPauses") {
+          const prior = d.speechTiming;
+          const legacy = d.fillerCleanup;
+          const cleanup = prior ?? legacy;
+          const filler = command.action === "removeFillers";
+          const switches = {
+            fillers: filler ? command.enabled : !!(prior?.fillers || legacy),
+            pauses: filler ? !!prior?.pauses : command.enabled,
+          };
+          const wasEnabled = filler ? !!(prior?.fillers || legacy) : !!prior?.pauses;
+          if (command.enabled === wasEnabled) fail(`This speech edit is already ${wasEnabled ? "on" : "off"}.`, 409);
+          if (!selected || !d.clips.length) fail("Add a video to the timeline first.", 409);
+
+          let base = d;
+          if (cleanup) {
             const [original, applied] = await tx.getAll(revisions.doc(cleanup.before), revisions.doc(cleanup.applied));
-            if (!original.exists || !applied.exists) fail("The original filler cleanup revision is unavailable.", 409);
+            if (!original.exists || !applied.exists) fail("The earlier speech edit revision is unavailable.", 409);
             const appliedEdit = draft.parse(applied.get("edit"));
             const timingSignature = (edit: typeof d) => JSON.stringify([
               edit.clips,
@@ -438,9 +449,9 @@ export async function editor(
               edit.thumbnail,
             ]);
             if (timingSignature(d) !== timingSignature(appliedEdit))
-              fail("The timeline has changed since filler removal. Restore the earlier revision from Timeline to keep those edits in history.", 409);
-            const restored = draft.parse(original.get("edit"));
-            for (const track of restored.tracks) {
+              fail("The timeline changed after speech cleanup. Restore the earlier revision from Timeline to keep those edits in history.", 409);
+            base = draft.parse(original.get("edit"));
+            for (const track of base.tracks) {
               const current = d.tracks.find(candidate => candidate.id === track.id);
               if (!current) continue;
               if (current.style) track.style = current.style;
@@ -451,20 +462,34 @@ export async function editor(
                 else delete cue.style;
               }
             }
-            d = { ...restored, framing: d.framing, mix: d.mix };
-          } else {
-            if (d.fillerCleanup) fail("Filler removal is already on.", 409);
-            if (!d.clips.length || !selected) fail("Add a video to the timeline first.", 409);
-            const ids = [...new Set(d.clips.map(clip => clip.assetId))];
+            base = { ...base, framing: d.framing, mix: d.mix };
+          }
+          if (switches.fillers || switches.pauses) {
+            const ids = [...new Set(base.clips.map(clip => clip.assetId))];
             const transcripts = await tx.getAll(...ids.map(assetId => project.collection("transcripts").doc(assetId)));
-            const sourceWords = new Map(transcripts.map((transcript, index) => {
+            const sourceSpeech = new Map(transcripts.map((transcript, index) => {
               if (!transcript.exists || transcript.get("expiresAt") <= Date.now())
-                fail("Generate a fresh transcript for each clip before removing fillers.", 409);
-              return [ids[index], analysisSchema.parse(transcript.data()).words] as const;
+                fail("Generate a fresh transcript for each clip before applying speech edits.", 409);
+              const analysis = analysisSchema.parse(transcript.data());
+              if (switches.pauses && !analysis.speech)
+                fail("Analyze voice activity before trimming pauses.", 409);
+              return [ids[index], analysis] as const;
             }));
-            const cleaned = cutFillers(d, sourceWords);
-            if (!cleaned) fail("No filler cuts could be applied safely to this timeline.", 422);
-            d = { ...cleaned, fillerCleanup: { before: selected, applied: ref.id } };
+            const result = applySpeechTiming(base, sourceSpeech, switches);
+            if (!result.edit || (command.enabled && !(filler ? result.fillers : result.pauses))) {
+              const found = filler ? result.fillerCandidates : result.pauseCandidates;
+              fail(found ? "Speech candidates were found, but cutting them would risk nearby words or exceed timeline limits." :
+                filler ? "No clear filler sounds were detected in the kept footage." : "No long gaps between spoken phrases were detected.", 422);
+            }
+            d = {
+              ...result.edit,
+              speechTiming: { before: cleanup?.before ?? selected, applied: ref.id, fillers: result.fillers, pauses: result.pauses },
+            };
+            delete d.fillerCleanup;
+          } else {
+            d = base;
+            delete d.fillerCleanup;
+            delete d.speechTiming;
           }
         } else if (command.action === "hookTitle") {
           d.elements = d.elements.filter(effect => effect.id !== "opening-hook");

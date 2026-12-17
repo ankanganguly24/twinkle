@@ -33,6 +33,7 @@ export const reviewCommand = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("setCut"), cutId: z.string().regex(/^cut-\d+$/), active: z.boolean() }),
   z.strictObject({ action: z.literal("setBroll"), assetId: z.string().regex(/^[\w-]{1,128}$/).optional(), enabled: z.boolean() }),
   z.strictObject({ action: z.literal("autoZoom"), enabled: z.boolean(), preset: z.enum(["subtle", "punch", "rhythmic", "cinematic", "dynamic"]).default("punch") }),
+  z.strictObject({ action: z.literal("trimPauses"), enabled: z.boolean() }),
   z.strictObject({ action: z.literal("removeFillers"), enabled: z.boolean().default(true) }),
   z.strictObject({ action: z.literal("hookTitle"), text: z.string().trim().min(1).max(90).optional(), enabled: z.boolean() }),
   z.strictObject({ action: z.literal("captionStyle"), preset: z.enum(captionPresetIds) }),

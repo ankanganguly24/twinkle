@@ -2,9 +2,13 @@ import { z } from "zod";
 import { fastFitnessTip, type CutDecision } from "./auto-edit-schema";
 import { draft, validate, fail, word, type Edit, type Track } from "./schema";
 
+const speechRange = z.object({ startMs: z.int().nonnegative(), endMs: z.int().positive() });
 export const analysisSchema = z.object({
   language: z.string(),
   words: z.array(word).max(2000),
+  speechAnalysisVersion: z.literal(1).optional(),
+  speech: z.array(speechRange).max(500).optional(),
+  fillers: z.array(word).max(200).optional(),
   silences: z.array(z.object({ startMs: z.int().nonnegative(), endMs: z.int().positive() })).max(500).optional(),
 });
 export type Analysis = z.infer<typeof analysisSchema>;

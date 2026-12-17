@@ -1,5 +1,6 @@
 import "server-only";
-import { isFillerWord } from "./filler-words";
+import { isFillerWord } from "./speech-timing";
+import { analysisSchema } from "./first-cut";
 import { isDesignedCaption } from "./caption-presets";
 import { timedCaptionAss } from "./caption-ass";
 import { execFile } from "node:child_process";
@@ -196,6 +197,28 @@ export async function produce(
       if (info.stdout.includes("audio")) audio.add(i);
       args.push(...safe, "-i", path);
     }
+    const enhanced = new Map<number, number>();
+    if ((o?.format === "mp4" && d.mix.noiseReduction) || input?.operation === "clean_audio") {
+      const sources = input?.operation === "clean_audio" ? new Set([work.assetId]) : new Set(d.clips.map(clip => clip.assetId));
+      for (const asset of sources) {
+        const index = ids.indexOf(asset);
+        if (!audio.has(index)) continue;
+        const raw = join(dir, `voice-${index}.wav`);
+        const cleaned = join(dir, `clean-${index}.wav`);
+        await execute(process.env.FFMPEG_PATH || "ffmpeg", [
+          "-v", "error", "-nostdin", "-i", join(dir, "input" + index),
+          "-vn", "-ar", "48000", "-ac", "1", "-t", "180", "-c:a", "pcm_s16le", raw,
+        ], { timeout: 60_000 });
+        await execute(process.env.WHISPER_PYTHON || "python3", [
+          join(process.cwd(), "src/features/editor/clean-speech.py"), raw, cleaned,
+        ], {
+          timeout: 90_000,
+          env: { PATH: process.env.PATH, NODE_ENV: process.env.NODE_ENV, PYTHONDONTWRITEBYTECODE: "1" },
+        });
+        enhanced.set(index, ids.length + enhanced.size);
+        args.push("-i", cleaned);
+      }
+    }
     const run = async (extra: string[]) => {
       if (!output) return fail();
       await execute(
@@ -209,17 +232,22 @@ export async function produce(
     if (input?.operation === "transcribe") {
       if (!audio.has(0)) fail();
       const wav = join(dir, "speech.wav");
+      const pcm = input.options.speechAnalysis ? join(dir, "speech-48k.wav") : wav;
       await execute(
         process.env.FFMPEG_PATH || "ffmpeg",
-        [...args, "-vn", "-ar", "16000", "-ac", "1", "-t", "180", wav],
+        [...args, "-vn", "-ar", pcm === wav ? "16000" : "48000", "-ac", "1", "-t", "180", pcm],
         { timeout: 60000 },
       );
+      if (pcm !== wav) await execute(process.env.FFMPEG_PATH || "ffmpeg", [
+        "-v", "error", "-nostdin", "-i", pcm, "-ar", "16000", wav,
+      ], { timeout: 30_000 });
       const { stdout } = await execute(
         process.env.WHISPER_PYTHON || "python3",
         [
           join(process.cwd(), "src/features/editor/transcribe.py"),
           wav,
           String(duration(d)),
+          ...(input.options.speechAnalysis ? ["editing"] : []),
         ],
         {
           timeout: 240000,
@@ -228,10 +256,11 @@ export async function produce(
             NODE_ENV: process.env.NODE_ENV,
             WHISPER_MODEL_DIR: process.env.WHISPER_MODEL_DIR,
             HF_HUB_OFFLINE: "1",
+            PYTHONDONTWRITEBYTECODE: "1",
           },
         },
       );
-      const result = transcript.parse(JSON.parse(stdout));
+      const result = transcript.merge(analysisSchema).parse(JSON.parse(stdout));
       const levels = await execute(process.env.FFMPEG_PATH || "ffmpeg",
         ["-nostdin", "-hide_banner", "-i", wav, "-af", "silencedetect=noise=-36dB:d=0.45", "-f", "null", "-"],
         { timeout: 30000, maxBuffer: 256000 },
@@ -264,6 +293,8 @@ export async function produce(
     if (input?.operation === "clean_audio") {
       await run([
         "-vn",
+        "-map",
+        `${enhanced.get(0) ?? 0}:a`,
         "-af",
         "afftdn=nr=" +
           (1 + 30 * (input.options.noiseReduction ?? 0.5)) +
@@ -335,7 +366,7 @@ export async function produce(
       graph.push(
         (audio.has(n)
           ? "[" +
-            n +
+            (enhanced.get(n) ?? n) +
             ":a]atrim=" +
             range +
             ",asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,apad"
@@ -366,7 +397,7 @@ export async function produce(
         (mix.noiseReduction
           ? ",afftdn=nr=" + (1 + 30 * mix.noiseReduction)
           : "") +
-        (mix.normalize ? ",loudnorm,aresample=48000" : "") +
+        (mix.normalize ? ",loudnorm,aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo" : "") +
         "[voice]",
     );
     for (const [i, e] of d.elements.entries()) {

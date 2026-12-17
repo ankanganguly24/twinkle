@@ -152,7 +152,7 @@ export async function listEditorJobs(projectId: string) {
 export async function getEditorJob(projectId: string, jobId: string) {
   return (await request(projectPath(projectId, `/exports/${encodeURIComponent(jobId)}`), objectResponse)).data;
 }
-export async function downloadEditorOutput(projectId: string, jobId: string) {
+export async function loadEditorOutput(projectId: string, jobId: string, signal?: AbortSignal) {
   const path = projectPath(projectId, `/exports/${encodeURIComponent(jobId)}`);
   const detail = (await request(path, z.object({ downloadUrl: z.string().optional() }))).data;
   if (!detail.downloadUrl) throw new Error("This file is not ready to download.");
@@ -161,7 +161,10 @@ export async function downloadEditorOutput(projectId: string, jobId: string) {
     !url.searchParams.has("download") || !url.searchParams.has("until")) {
     throw new Error("The download link is invalid.");
   }
-  const response = await editorFetch(path + url.search, { redirect: "error" });
+  return editorFetch(path + url.search, { redirect: "error", signal });
+}
+export async function downloadEditorOutput(projectId: string, jobId: string) {
+  const response = await loadEditorOutput(projectId, jobId);
   const name = /filename="(twinkle\.[a-z0-9]+)"/i.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
   const objectUrl = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");

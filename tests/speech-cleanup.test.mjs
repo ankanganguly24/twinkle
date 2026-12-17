@@ -52,3 +52,25 @@ test("filler removal cuts source audio and video and retimes words and overlays"
   assert.equal(isFillerWord("like"), false);
   assert.equal(isFillerWord("ah-ha"), false);
 });
+
+test("editing analysis can recover a missing filler and shorten VAD gaps independently", async () => {
+  const { applySpeechTiming } = await import("../src/features/editor/speech-timing.ts");
+  const edit = {
+    clips: [{ id: "source", assetId: "video", startMs: 0, endMs: 3000 }],
+    tracks: [], elements: [], mix: {},
+  };
+  const analyses = new Map([["video", {
+    words: [
+      { text: "Keep", startMs: 60, endMs: 350, confidence: 0.98 },
+      { text: "moving.", startMs: 1420, endMs: 1700, confidence: 0.99 },
+    ],
+    fillers: [{ text: "umm", startMs: 450, endMs: 930, confidence: 0.8 }],
+    speech: [{ startMs: 30, endMs: 370 }, { startMs: 460, endMs: 760 }, { startMs: 1360, endMs: 1900 }],
+  }]]);
+  const range = result => result.edit.clips.map(({ startMs, endMs }) => [startMs, endMs]);
+  assert.deepEqual(range(applySpeechTiming(edit, analyses, { fillers: true, pauses: false })), [[0, 460], [760, 3000]]);
+  assert.deepEqual(range(applySpeechTiming(edit, analyses, { fillers: false, pauses: true })), [[0, 860], [1250, 3000]]);
+  const both = applySpeechTiming(edit, analyses, { fillers: true, pauses: true });
+  assert.deepEqual(range(both), [[0, 460], [760, 860], [1250, 3000]]);
+  assert.deepEqual([both.fillers, both.pauses], [1, 1]);
+});

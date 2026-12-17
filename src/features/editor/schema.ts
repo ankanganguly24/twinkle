@@ -159,6 +159,7 @@ export const draft = z.strictObject({
   tracks: z.array(track.extend({ id })).max(12).default([]),
   thumbnail: thumbnail.optional(),
   firstCut: firstCut.optional(),
+  speechTiming: z.strictObject({ before: id, applied: id, fillers: z.int().nonnegative(), pauses: z.int().nonnegative() }).optional(),
   fillerCleanup: z.strictObject({ before: id, applied: id }).optional(),
 });
 export type Edit = z.infer<typeof draft>;

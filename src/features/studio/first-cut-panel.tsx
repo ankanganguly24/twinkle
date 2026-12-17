@@ -4,19 +4,18 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { captionModes } from "@/features/editor/caption-display";
-import { fastFitnessTip, firstCut } from "@/features/editor/auto-edit-schema";
+import { firstCut } from "@/features/editor/auto-edit-schema";
 import {
   getEditorJob, requestEditorJob, retryEditorJob, patchEdit, patchCaptions, downloadEditorOutput,
   type SavedEdit,
 } from "@/features/editor/editor-client";
-import type { MediaAsset } from "@/features/media/media-client";
 
 const cueWord = z.object({ text: z.string(), startMs: z.number(), endMs: z.number() }).passthrough();
 const positionSchema = z.enum(["top", "center", "bottom"]);
 export const previewEditSchema = z.object({
   firstCut: firstCut.optional(),
+  speechTiming: z.object({ fillers: z.number(), pauses: z.number() }).optional(),
   fillerCleanup: z.object({ before: z.string(), applied: z.string() }).optional(),
   clips: z.array(z.object({ assetId: z.string(), startMs: z.number(), endMs: z.number() })),
   tracks: z.array(z.object({
@@ -39,17 +38,14 @@ type Job = { id: string; state: string; stage?: string; kind?: string; revisionI
 
 export type PreviewEdit = z.infer<typeof previewEditSchema>;
 
-export function FirstCutPanel({ projectId, edit, assets, jobs, refresh, onProposal }: {
+export function FirstCutPanel({ projectId, edit, jobs, refresh }: {
   projectId: string;
   edit: SavedEdit;
-  assets: MediaAsset[];
   jobs: Job[];
   refresh: () => Promise<void>;
-  onProposal: (proposal: PreviewEdit | null) => void;
 }) {
   const [detail, setDetail] = useState<z.infer<typeof status> | null>(null);
   const [busy, setBusy] = useState(false);
-  const [autoApply, setAutoApply] = useState(false);
   const [notice, setNotice] = useState("");
   const [wordEdit, setWordEdit] = useState<{ cue: string; index: number; value: string } | null>(null);
   const job = jobs.filter(item => item.stage === "first-cut").sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0];
@@ -65,12 +61,6 @@ export function FirstCutPanel({ projectId, edit, assets, jobs, refresh, onPropos
         const result = status.parse(await getEditorJob(projectId, jobId));
         if (!active) return;
         setDetail(result);
-        if (autoApply && result.state === "succeeded" && result.result?.baseVersion === edit.version) {
-          setAutoApply(false);
-          await patchEdit(projectId, edit.etag, { action: "applyFirstCut", jobId });
-          await refresh();
-          return;
-        }
         if (result.state === "queued" || result.state === "running") timer = setTimeout(poll, 2000);
       } catch {
         if (active) setNotice("Couldn’t check the first cut. Refresh to try again.");
@@ -78,7 +68,7 @@ export function FirstCutPanel({ projectId, edit, assets, jobs, refresh, onPropos
     }
     void poll();
     return () => { active = false; clearTimeout(timer); };
-  }, [autoApply, edit.etag, edit.version, projectId, jobId, job?.state, refresh]);
+  }, [projectId, jobId, job?.state]);
 
   const saved = previewEditSchema.safeParse(edit.edit).data;
   const proposal = jobId && detail?.state === "succeeded" && detail.result?.baseVersion === edit.version
@@ -86,14 +76,7 @@ export function FirstCutPanel({ projectId, edit, assets, jobs, refresh, onPropos
   const viewed = proposal ?? saved;
   const track = viewed?.tracks[0];
   const cuts = viewed?.firstCut?.cuts ?? [];
-  const trimEnabled = autoApply || !!saved?.firstCut?.cuts.some(cut => !cut.active);
-  useEffect(() => {
-    onProposal(proposal ?? null);
-    return () => onProposal(null);
-  }, [onProposal, proposal]);
   const exports = jobs.filter(item => item.kind === "exports" && item.revisionId === edit.revisionId && item.format !== "srt");
-  const eligible = assets.filter(asset => asset.type.startsWith("video/") && !!asset.durationMs && asset.durationMs <= 90000 && asset.size <= 256 * 1024 ** 2);
-  const asset = eligible.find(item => item.id === saved?.clips[0]?.assetId) ?? eligible[0];
   const queued = detail?.state === "running" || detail?.state === "queued" || job?.state === "queued" && !detail;
   async function act(action: () => Promise<void>, message?: string) {
     setBusy(true);
@@ -103,37 +86,10 @@ export function FirstCutPanel({ projectId, edit, assets, jobs, refresh, onPropos
     finally { setBusy(false); }
   }
 
+  if (!jobId && !saved?.firstCut) return null;
   return (
-    <section className="grid gap-4 border bg-card p-4 md:p-5" aria-labelledby="first-cut-heading">
-      <h3 className="text-xl font-semibold" id="first-cut-heading">Trim long pauses</h3>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-        <div><p className="font-semibold">Trim long pauses</p><p className="text-sm text-muted-foreground">Apply safe pause cuts automatically. Undo them with this switch.</p></div>
-        <Switch aria-label="Trim long pauses"
-          checked={trimEnabled}
-          disabled={busy || queued && !autoApply || !asset && !trimEnabled}
-          onCheckedChange={(checked) => {
-            if (checked) {
-              setAutoApply(true);
-              void act(async () => {
-                if (!asset) throw new Error("Add a cloud video before trimming pauses.");
-                await requestEditorJob(projectId, "processing-jobs", {
-                  operation: "auto_edit", assetId: asset.id,
-                  autoEdit: { templateId: fastFitnessTip.id, templateVersion: fastFitnessTip.version, baseVersion: edit.version, allowAI: false },
-                }, `first-cut-v1-${edit.version}-${asset.id}-0`);
-                setDetail(null);
-                await refresh();
-              });
-            } else {
-              setAutoApply(false);
-              const removed = saved?.firstCut?.cuts.filter(cut => !cut.active) ?? [];
-              if (removed.length) void act(async () => {
-                let current = edit;
-                for (const cut of removed) current = await patchEdit(projectId, current.etag, { action: "setCut", cutId: cut.id, active: true });
-                await refresh();
-              }, "All trimmed pauses were restored.");
-            }
-          }} />
-      </div>
+    <details className="grid gap-4 border bg-card p-4 md:p-5">
+      <summary className="cursor-pointer font-semibold">Review earlier first cut</summary>
       {queued && <p role="status">{(detail?.progress ?? 0) >= 55 ? "Preparing your first cut…" : "Analyzing your footage…"} {detail?.progress ?? 0}%</p>}
       {(detail?.state === "failed" || detail?.state === "canceled") && jobId && <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm">The first cut couldn’t finish.</p>
@@ -141,6 +97,10 @@ export function FirstCutPanel({ projectId, edit, assets, jobs, refresh, onPropos
           await retryEditorJob(projectId, jobId); setDetail(null); await refresh();
         })}>Retry first cut</Button>
       </div>}
+      {proposal && jobId && <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(async () => {
+        await patchEdit(projectId, edit.etag, { action: "applyFirstCut", jobId });
+        await refresh();
+      }, "Earlier first cut applied.")}>Apply earlier first cut</Button>}
       {cuts.length > 0 && <ul className="grid gap-2" aria-label="Cut decisions">
         {cuts.map(cut => <li className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm" key={cut.id}>
           <span>{cut.kind === "pause" ? "Quiet pause" : "Repeated phrase"} · {(cut.startMs / 1000).toFixed(1)}–{(cut.endMs / 1000).toFixed(1)}s · {cut.active ? "Kept" : "Cut"} · {cut.confidence} confidence</span>
@@ -189,6 +149,6 @@ export function FirstCutPanel({ projectId, edit, assets, jobs, refresh, onPropos
         </div>)}
       </>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
-    </section>
+    </details>
   );
 }
