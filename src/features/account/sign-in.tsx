@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toaster";
+import { loginUpgradeKey } from "@/features/pricing/login-upgrade-dialog";
 import { auth, configured } from "./firebase";
 function signInError(error: unknown, mode: "login" | "signup" | "reset") {
   const code = typeof error === "object" && error !== null && "code" in error
@@ -67,8 +68,10 @@ export function SignIn({ signup = false }: { signup?: boolean }) {
       const action = signup
         ? createUserWithEmailAndPassword
         : signInWithEmailAndPassword;
-      await action(auth(), email, String(data.get("password")));
+      const { user } = await action(auth(), email, String(data.get("password")));
       sessionStorage.removeItem("twinkle.guest");
+      if (signup) sessionStorage.removeItem(loginUpgradeKey);
+      else sessionStorage.setItem(loginUpgradeKey, user.uid);
       router.replace(signup ? "/onboarding" : "/dashboard");
     } catch (error) {
       const message = signInError(error, reset ? "reset" : signup ? "signup" : "login");

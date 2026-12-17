@@ -8,6 +8,7 @@ import { Onboarding } from "./onboarding";
 import { Studio } from "@/features/studio/studio";
 import { Button } from "@/components/ui/button";
 import { StudioSkeleton } from "@/features/studio/studio-skeleton";
+import { LoginUpgradeDialog, loginUpgradeKey } from "@/features/pricing/login-upgrade-dialog";
 type Session = { uid: string; profile: Profile | null };
 export function SessionPage({
   setup = false,
@@ -67,7 +68,7 @@ export function SessionPage({
       setLogoutError(true);
       return;
     }
-    for (const key of ["twinkle.profile", "twinkle.guest", "twinkle.selection"])
+    for (const key of ["twinkle.profile", "twinkle.guest", "twinkle.selection", loginUpgradeKey])
       sessionStorage.removeItem(key);
     router.replace("/");
   }
@@ -136,7 +137,10 @@ export function SessionPage({
           profile={session.profile}
           logout={logout}
           onUpdateProfile={updateProfile}
-        >{children}</Studio>
+        >
+          {children}
+          <LoginUpgradeDialog key={session.uid} uid={session.uid} />
+        </Studio>
       )}
     </>
   );

@@ -222,6 +222,7 @@ test("first cut survives refresh, preserves revision boundaries, and restores ca
   await page.getByLabel("Email").fill(owner.email);
   await page.locator("#password").fill(owner.password);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await page.getByRole("button", { name: "Continue free" }).click();
   await expect(page.getByRole("heading", { name: "Hey, Alex." })).toBeVisible();
   await page.goto("/dashboard/editor?project=" + encodeURIComponent(owner.projectId));
   await page.getByRole("tab", { name: "AI Tools", exact: true }).click();
@@ -327,6 +328,7 @@ test("transcript filler cuts save a new editable revision and can be undone", as
   await page.getByLabel("Email").fill(owner.email);
   await page.locator("#password").fill(owner.password);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await page.getByRole("button", { name: "Continue free" }).click();
   await expect(page).toHaveURL("/dashboard");
   await page.goto(`/dashboard/editor?project=${owner.projectId}`);
   await page.getByRole("tab", { name: "AI Tools", exact: true }).click();

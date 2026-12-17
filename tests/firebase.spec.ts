@@ -12,6 +12,7 @@ test("login errors appear in a dismissible toast", async ({ page }) => {
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   const toast = page.locator('[data-slot="toast"]');
   await expect(toast).toContainText("Email or password doesn’t match. Check both or reset your password.");
+  await expect(page.getByRole("dialog", { name: "Want more 1080p exports?" })).toHaveCount(0);
   await page.getByRole("button", { name: "Dismiss notification" }).click();
   await expect(toast).toHaveCount(0);
 });
@@ -30,6 +31,8 @@ test("signup, saved profile, login and recovery", async ({ page, request }) => {
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByText("Open studio").click();
   await expect(page.getByRole("heading", { name: "Hey, Mira." })).toBeVisible();
+  const upgrade = page.getByRole("dialog", { name: "Want more 1080p exports?" });
+  await expect(upgrade).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Hey, Mira." })).toBeVisible();
   await page.goto("/");
@@ -63,7 +66,25 @@ test("signup, saved profile, login and recovery", async ({ page, request }) => {
     page.getByRole("button", { name: "Log in", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(upgrade).toBeInViewport();
+  await expect(upgrade).toContainText("100 tokens");
+  await expect(upgrade).toContainText("300 tokens");
+  await expect(upgrade.getByRole("button", { name: "Continue free" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(upgrade).toHaveCount(0);
+  await page.reload();
   await expect(page.getByRole("heading", { name: "Hey, Mira." })).toBeVisible();
+  await expect(upgrade).toHaveCount(0);
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL("/");
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.locator("#password").fill(password);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await upgrade.getByRole("link", { name: "View upgrade options" }).click();
+  await expect(page).toHaveURL("/dashboard/plans");
+  await expect(page.getByRole("heading", { name: "Plans and tokens" })).toBeVisible();
+  await expect(upgrade).toHaveCount(0);
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL("/");
   await page.goto("/login");

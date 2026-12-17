@@ -192,6 +192,7 @@ test("real public upload, ownership, inspection, playback and cleanup", async ({
       await page.getByLabel("Email").fill(email);
       await page.locator("#password").fill(password);
       await page.getByRole("button", { name: "Log in" }).click();
+      await page.getByRole("button", { name: "Continue free" }).click();
       await page.waitForURL("**/dashboard");
       await page.goto("/dashboard/editor");
       await page.getByLabel("Upload", { exact: true }).setInputFiles(video);
