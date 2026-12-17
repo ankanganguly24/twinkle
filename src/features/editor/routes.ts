@@ -279,7 +279,7 @@ export async function editor(
     if (action === "exports" || action === "previews") {
       if (method === "POST") {
         const job = await enqueue(uid, p, input, key(req), action);
-        if (action === "previews" || (action === "exports" && (input?.format === "thumbnail" ||
+        if (action === "previews" || process.env.VERCEL === "1" || (action === "exports" && (input?.format === "thumbnail" ||
           (process.env.NODE_ENV === "development" && job.firstCutExport))))
           after(() => runEditorJob(job.jobId));
         const { jobId, exportId, state } = job;

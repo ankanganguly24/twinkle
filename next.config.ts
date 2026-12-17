@@ -3,9 +3,9 @@ const config: NextConfig = {
   distDir: process.env.TWINKLE_DIST_DIR ?? ".next",
   devIndicators: false,
   poweredByHeader: false,
-  serverExternalPackages: ["@ffprobe-installer/ffprobe"],
+  serverExternalPackages: ["@ffprobe-installer/ffprobe", "@ffmpeg-installer/ffmpeg"],
   outputFileTracingIncludes: {
-    "/api/*": ["./node_modules/@ffprobe-installer/*/ffprobe*"],
+    "/api/*": ["./node_modules/@ffprobe-installer/*/ffprobe*", "./node_modules/@ffmpeg-installer/*/ffmpeg*", "./src/app/fonts/*.woff2"],
   },
   images: {
     remotePatterns: [

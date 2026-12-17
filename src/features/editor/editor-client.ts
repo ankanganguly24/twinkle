@@ -154,14 +154,45 @@ export async function getEditorJob(projectId: string, jobId: string) {
 }
 export async function loadEditorOutput(projectId: string, jobId: string, signal?: AbortSignal) {
   const path = projectPath(projectId, `/exports/${encodeURIComponent(jobId)}`);
-  const detail = (await request(path, z.object({ downloadUrl: z.string().optional() }))).data;
+  const detail = (await request(path, z.object({ downloadUrl: z.string().optional(), downloadBytes: z.int().positive().optional() }))).data;
   if (!detail.downloadUrl) throw new Error("This file is not ready to download.");
   const url = new URL(detail.downloadUrl, window.location.origin);
   if (url.origin !== window.location.origin || url.pathname !== path ||
     !url.searchParams.has("download") || !url.searchParams.has("until")) {
     throw new Error("The download link is invalid.");
   }
-  return editorFetch(path + url.search, { redirect: "error", signal });
+  const target = path + url.search;
+  if (!detail.downloadBytes) return editorFetch(target, { redirect: "error", signal });
+  const size = detail.downloadBytes;
+  const step = 3 * 1024 ** 2;
+  const range = async (start: number) => {
+    const end = Math.min(size - 1, start + step - 1);
+    const response = await editorFetch(target, { redirect: "error", signal, headers: { Range: `bytes=${start}-${end}` } });
+    if (response.status !== 206 || response.headers.get("Content-Range") !== `bytes ${start}-${end}/${size}`)
+      throw new Error("The download was incomplete.");
+    return response;
+  };
+  async function readChunk(response: Response, start: number) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length !== Math.min(step, size - start)) throw new Error("The download was incomplete.");
+    return bytes;
+  }
+  const first = await range(0);
+  let offset = Math.min(size, step);
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) { controller.enqueue(await readChunk(first, 0)); },
+    async pull(controller) {
+      if (offset >= size) { controller.close(); return; }
+      const response = await range(offset);
+      const chunk = await readChunk(response, offset);
+      offset += chunk.length;
+      controller.enqueue(chunk);
+    },
+  });
+  const headers = new Headers(first.headers);
+  headers.delete("Content-Range");
+  headers.set("Content-Length", String(size));
+  return new Response(stream, { headers });
 }
 export async function downloadEditorOutput(projectId: string, jobId: string) {
   const response = await loadEditorOutput(projectId, jobId);

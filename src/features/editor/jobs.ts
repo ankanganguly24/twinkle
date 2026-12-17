@@ -5,6 +5,7 @@ import { join, isAbsolute, resolve, sep } from "node:path";
 import { mkdir, rm, stat } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
+import { tmpdir } from "node:os";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Transaction } from "firebase-admin/firestore";
 import { unlockHdExport } from "../pricing/wallet-store";
@@ -14,6 +15,7 @@ import {
   projectRef,
   digest,
   readMedia,
+  provider,
   RETENTION,
   checkSecret,
   type MediaRecord,
@@ -31,6 +33,7 @@ import { produce } from "./render";
 import { fastFitnessTip } from "./auto-edit-schema";
 import { analysisSchema, assembleFirstCut, suggestFirstCut } from "./first-cut";
 import { planCut } from "./cut-planner";
+import { cloudInputLimit, cloudOutputSchema, loadCloudRange, saveCloudOutput, usesCloudOutput, type CloudOutput } from "./cloud-output";
 export const formats = [
   "mp4",
   "srt",
@@ -151,9 +154,11 @@ export async function accessAssets(
   return result;
 }
 function root() {
-  const dir = process.env.EDITOR_OUTPUT_DIR;
+  const cloud = usesCloudOutput();
+  const dir = cloud ? join(tmpdir(), "twinkle-outputs") : process.env.EDITOR_OUTPUT_DIR;
   if (
     !dir ||
+    (cloud && (!process.env.UPLOADTHING_TOKEN || !(process.env.UPLOADTHING_PUBLIC_ENABLED === "1" || process.env.UPLOADTHING_PRIVATE_ENABLED === "1"))) ||
     !isAbsolute(dir) ||
     (resolve(dir) + sep).startsWith(resolve("public") + sep) ||
     !process.env.MEDIA_MAINTENANCE_SECRET ||
@@ -249,10 +254,8 @@ export async function enqueue(
     }
     if (!duration(edit)) fail("Empty revision.");
     const assets = await accessAssets(uid, p, validate(edit), tx);
-    if (
-      Array.from(assets.values()).reduce((bytes, a) => bytes + a.size, 0) >
-      1024 ** 3
-    )
+    const sourceLimit = usesCloudOutput() ? cloudInputLimit : 1024 ** 3;
+    if (Array.from(assets.values()).reduce((bytes, a) => bytes + a.size, 0) > sourceLimit)
       fail("Source size exceeds render limit.", 413);
     const sourceExpiresAt = Math.min(
       ...Array.from(assets.values(), (a) => a.expiresAt),
@@ -370,7 +373,8 @@ export async function exportInfo(
     fail("Export not found.", 404);
   const expiresAt = Number(j.get("expiresAt") ?? j.get("sourceExpiresAt"));
   if (expiresAt <= Date.now()) fail("Export expired.", 410);
-  const ready = j.get("state") === "succeeded" && j.get("file");
+  const cloudSize = z.int().positive().safeParse(j.get("cloudBytes")).data;
+  const ready = j.get("state") === "succeeded" && (j.get("file") || cloudSize);
   const until = Math.min(Date.now() + 300000, expiresAt);
   const q = req.nextUrl.searchParams;
   if (q.has("download")) {
@@ -382,8 +386,8 @@ export async function exportInfo(
       !checkSecret(q.get("download"), signature(uid, p, item, expiry))
     )
       fail("Download expired.", 403);
-    const path = join(root(), id.parse(j.get("file")));
-    const { size } = await stat(path);
+    const local = cloudSize ? null : join(root(), id.parse(j.get("file")));
+    const size = local ? (await stat(local)).size : cloudSize ?? 0;
     const range = req.headers.get("range"),
       match = range?.match(/^bytes=(\d+)-(\d*)$/);
     const start = Number(match?.[1] ?? 0),
@@ -393,10 +397,12 @@ export async function exportInfo(
         status: 416,
         headers: { ...headers, "Content-Range": "bytes */" + size },
       });
+    if (cloudSize && end - start + 1 > 3 * 1024 ** 2) fail("Request this download in ranges of at most 3 MiB.", 413);
+    const bytes = local
+      ? Readable.toWeb(createReadStream(local, { start, end })) as ReadableStream<Uint8Array>
+      : await loadCloudRange(cloudOutputSchema.parse((await renders().doc(item).get()).get("cloud")), start, end);
     return new Response(
-      Readable.toWeb(
-        createReadStream(path, { start, end }),
-      ) as ReadableStream<Uint8Array>,
+      bytes,
       {
         status: range ? 206 : 200,
         headers: {
@@ -433,6 +439,7 @@ export async function exportInfo(
               "&download=" +
               signature(uid, p, item, until),
             downloadExpiresAt: until,
+            ...(cloudSize && { downloadBytes: cloudSize }),
           }
         : {}),
     },
@@ -484,11 +491,14 @@ export async function runEditorJob(jobId: string) {
   });
   if (!work) return;
   let filePath: string | undefined;
+  let cloud: CloudOutput | undefined;
   try {
     const assets = await db.runTransaction((tx) =>
       accessAssets(work.uid, work.p, work.edit, tx),
     );
     if (work.opts || work.processInput?.operation === "clean_audio") {
+      if (usesCloudOutput() && [...assets.values()].reduce((total, asset) => total + asset.size, 0) > cloudInputLimit)
+        fail("The combined source files exceed the hosted render limit.", 413);
       await mkdir(root(), { recursive: true, mode: 0o700 });
       filePath = join(root(), lease);
     }
@@ -522,6 +532,7 @@ export async function runEditorJob(jobId: string) {
     } else {
       result = await produce(work, assets, filePath);
     }
+    if (filePath && usesCloudOutput()) cloud = await saveCloudOutput(filePath, jobId);
     const saved = await db.runTransaction(async (tx) => {
       const j = await tx.get(ref);
       if (j.get("state") !== "running" || j.get("lease") !== lease)
@@ -543,16 +554,19 @@ export async function runEditorJob(jobId: string) {
         state: "succeeded",
         progress: 100,
         expiresAt,
-        ...(filePath ? { file: lease } : {}),
+        ...(cloud ? { cloudBytes: cloud.size } : filePath ? { file: lease } : {}),
       });
       tx.set(
         output,
-        { expiresAt, ...(filePath ? { file: lease } : {}) },
+        { expiresAt, ...(cloud ? { cloud } : filePath ? { file: lease } : {}) },
         { merge: true },
       );
       return true;
     });
-    if (saved) filePath = undefined;
+    if (saved) {
+      if (cloud) cloud = undefined;
+      else filePath = undefined;
+    }
   } catch {
     await db.runTransaction(async (tx) => {
       const j = await tx.get(ref);
@@ -564,6 +578,10 @@ export async function runEditorJob(jobId: string) {
         });
     });
   } finally {
+    if (cloud) {
+      try { await provider().deleteFiles(cloud.key); }
+      catch { console.warn("Could not remove an incomplete render output"); }
+    }
     if (filePath) await rm(filePath, { force: true });
   }
 }
@@ -573,6 +591,8 @@ export async function cleanOutputs() {
     .limit(20)
     .get();
   for (const doc of page.docs) {
+    const cloud = cloudOutputSchema.safeParse(doc.get("cloud"));
+    if (cloud.success && !(await provider().deleteFiles(cloud.data.key)).success) continue;
     if (doc.get("file"))
       await rm(join(root(), id.parse(doc.get("file"))), { force: true });
     await projectStore().runTransaction(async (tx) => {

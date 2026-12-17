@@ -260,6 +260,8 @@ Clears the signed-in owner’s idea and reference feedback. Requires an onboarde
 
 ## Editor and exports
 
+Hosted outputs are encrypted before temporary object storage. The authenticated export detail includes `downloadBytes` for hosted files. Use the signed URL with a byte range of up to 3 MiB per download request. Expired links and requests by another account cannot retrieve the bytes.
+
 All routes below require a verified Firebase bearer token or API session. Every project and asset must belong to that account. Cross-project assets must first be registered in the owner's library. Responses are private and uncached. Mutations require same-origin requests when Origin is present. Send application/json for bodies up to 64 KiB.
 
 Common errors include 400 for validation, 401 for authentication, 403 for origin or download signature, 404 for unavailable resources, 409 for conflicts, 410 for expiry, 412 for stale edits, 413 for size, 415 for content type, 428 for missing version, 429 for job limits, 502 for service errors and 503 for missing runtime configuration.
@@ -340,7 +342,7 @@ Render a playable preview for a particular revision or the original footage. Sen
 
 #### `POST /api/projects/{projectId}/exports`
 
-Render a specific saved revision as an MP4 with optional burned-in captions, a clean or music-free video, SRT or VTT, a subtitle overlay, or a thumbnail. Send revisionId, format (mp4, thumbnail, overlay, srt or vtt), resolution (360p, 720p or 1080p), fps (24, 25, 30 or 60), preset (draft, standard or quality), optional trackId and boolean burnCaptions, clean and musicFree. Only revisionId is required. Returns 202 with jobId, exportId and state. Thumbnail exports also start the queued worker after the response. A 1080p MP4 costs 10 tokens to unlock per owner, project and revision, committed atomically with the queued job. Subsequent exports of that revision use its existing unlock, including after failure or cancellation. Insufficient balance returns 402 without queuing or charging the export.
+Render a specific saved revision as an MP4 with optional burned-in captions, a clean or music-free video, SRT or VTT, a subtitle overlay, or a thumbnail. Send revisionId, format (mp4, thumbnail, overlay, srt or vtt), resolution (360p, 720p or 1080p), fps (24, 25, 30 or 60), preset (draft, standard or quality), optional trackId and boolean burnCaptions, clean and musicFree. Only revisionId is required. Returns 202 with jobId, exportId and state. Hosted exports and thumbnail exports start the worker after the response. Hosted rendering currently supports up to 120 MiB of source files and an 80 MiB output. A 1080p MP4 costs 10 tokens to unlock per owner, project and revision, committed atomically with the queued job. Subsequent exports of that revision use its existing unlock, including after failure or cancellation. Insufficient balance returns 402 without queuing or charging the export.
 
 #### `POST /api/projects/{projectId}/captions/imports`
 

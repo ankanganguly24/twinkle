@@ -267,7 +267,7 @@ export async function handleMedia(
         errorCode: job.errorCode ?? null,
       };
     });
-    if (action === "retry" && process.env.NODE_ENV === "development")
+    if (action === "retry" && (process.env.NODE_ENV === "development" || process.env.VERCEL === "1"))
       after(() => runEditorJob(item));
     return reply(result, action === "retry" ? 202 : 200);
   } catch (error) {

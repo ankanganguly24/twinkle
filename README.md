@@ -47,7 +47,7 @@ The checked-in [.env.example](.env.example) lists every supported variable and l
 | `YOUTUBE_API_KEY` | Enables YouTube metadata search for Ideas. |
 | `UPLOADTHING_TOKEN`, `UPLOADTHING_PRIVATE_ENABLED`, `UPLOADTHING_PUBLIC_ENABLED` | Cloud uploads. Private and public upload paths are configured separately; the user chooses visibility for each upload. |
 | `MEDIA_IMPORT_HOSTS` | Exact HTTPS hosts allowed for user-authorized media imports. |
-| `FFMPEG_PATH`, `FFPROBE_PATH`, `EDITOR_OUTPUT_DIR` | Video/audio inspection, rendering, and temporary output storage. |
+| `FFMPEG_PATH`, `FFPROBE_PATH`, `EDITOR_OUTPUT_DIR` | Optional binary overrides and self-hosted render directory. Hosted renders use bundled FFmpeg and FFprobe with encrypted output in configured UploadThing storage. |
 | `WHISPER_MODEL_DIR`, `WHISPER_PYTHON`, `EDITOR_FONT_DIR` | Optional local speech recognition and export runtime configuration. |
 | `MEDIA_MAINTENANCE_SECRET` | Protects the media expiry and cleanup endpoint. |
 | `TWINKLE_SITE_URL` | Optional public site origin for metadata and social previews. |

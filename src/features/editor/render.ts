@@ -11,6 +11,8 @@ import { pipeline } from "node:stream/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import ffmpeg from "@ffmpeg-installer/ffmpeg";
+import { path as ffprobePath } from "@ffprobe-installer/ffprobe";
 import {
   provider,
   MAX_BYTES,
@@ -181,7 +183,7 @@ export async function produce(
         "mov,matroska,webm,mp3,wav,image2,png_pipe,jpeg_pipe,gif",
       ];
       const info = await execute(
-        process.env.FFPROBE_PATH || "ffprobe",
+        process.env.FFPROBE_PATH || ffprobePath,
         [
           "-v",
           "error",
@@ -205,7 +207,7 @@ export async function produce(
         if (!audio.has(index)) continue;
         const raw = join(dir, `voice-${index}.wav`);
         const cleaned = join(dir, `clean-${index}.wav`);
-        await execute(process.env.FFMPEG_PATH || "ffmpeg", [
+        await execute(process.env.FFMPEG_PATH || ffmpeg.path, [
           "-v", "error", "-nostdin", "-i", join(dir, "input" + index),
           "-vn", "-ar", "48000", "-ac", "1", "-t", "180", "-c:a", "pcm_s16le", raw,
         ], { timeout: 60_000 });
@@ -222,7 +224,7 @@ export async function produce(
     const run = async (extra: string[]) => {
       if (!output) return fail();
       await execute(
-        process.env.FFMPEG_PATH || "ffmpeg",
+        process.env.FFMPEG_PATH || ffmpeg.path,
         [...args, ...extra, "-fs", String(MAX_BYTES + 1), output],
         { cwd: dir, timeout: 240000, maxBuffer: 1000000 },
       );
@@ -234,11 +236,11 @@ export async function produce(
       const wav = join(dir, "speech.wav");
       const pcm = input.options.speechAnalysis ? join(dir, "speech-48k.wav") : wav;
       await execute(
-        process.env.FFMPEG_PATH || "ffmpeg",
+        process.env.FFMPEG_PATH || ffmpeg.path,
         [...args, "-vn", "-ar", pcm === wav ? "16000" : "48000", "-ac", "1", "-t", "180", pcm],
         { timeout: 60000 },
       );
-      if (pcm !== wav) await execute(process.env.FFMPEG_PATH || "ffmpeg", [
+      if (pcm !== wav) await execute(process.env.FFMPEG_PATH || ffmpeg.path, [
         "-v", "error", "-nostdin", "-i", pcm, "-ar", "16000", wav,
       ], { timeout: 30_000 });
       const { stdout } = await execute(
@@ -261,7 +263,7 @@ export async function produce(
         },
       );
       const result = transcript.merge(analysisSchema).parse(JSON.parse(stdout));
-      const levels = await execute(process.env.FFMPEG_PATH || "ffmpeg",
+      const levels = await execute(process.env.FFMPEG_PATH || ffmpeg.path,
         ["-nostdin", "-hide_banner", "-i", wav, "-af", "silencedetect=noise=-36dB:d=0.45", "-f", "null", "-"],
         { timeout: 30000, maxBuffer: 256000 },
       );
