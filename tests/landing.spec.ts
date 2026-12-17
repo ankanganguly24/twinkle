@@ -47,6 +47,15 @@ test("landing page stays within each requested breakpoint", async ({
         animations: "disabled",
       });
     }
+    if (width === 1440) {
+      const freeOffer = page.getByRole("heading", {
+        name: "Make your first short free.",
+      });
+      const bounds = await freeOffer.boundingBox();
+      expect(bounds).not.toBeNull();
+      if (!bounds) throw new Error("Free offer heading is not visible.");
+      expect(Math.abs((bounds.x + bounds.width / 2) - width / 2)).toBeLessThan(2);
+    }
   }
 });
 
@@ -132,9 +141,9 @@ test("the fitness demo, sample edit and planned packaging work", async ({
   await expect(page.getByRole("slider")).toHaveCount(0);
 
   await page
-    .getByRole("button", { name: "Can I upload a video I already recorded?" })
+    .getByRole("button", { name: "Can I record or bring in a video?" })
     .click();
-  await expect(page.getByText(/Choose up to six video clips/)).toBeVisible();
+  await expect(page.getByText(/choose existing clips/i)).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByText("Pricing").click();
   await expect(page).toHaveURL("/pricing");
   await expect(
@@ -144,4 +153,14 @@ test("the fitness demo, sample edit and planned packaging work", async ({
     page.getByRole("heading", { name: "Creator", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("switch")).toHaveCount(0);
+});
+
+test("roadmap separates available features from planned work", async ({ page }) => {
+  await page.goto("/roadmap");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "What Twinkle can do today",
+  );
+  await expect(page.getByRole("heading", { name: "Built and in the studio" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What we are working toward" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Automatic B-roll and visual suggestions" })).toBeVisible();
 });

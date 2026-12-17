@@ -19,7 +19,7 @@ export function Hero() {
           </span>
         </h1>
         <p className="hero-lead">
-          Get a Reel idea shaped by your audience, what you can film today, and the ideas you’ve loved before.
+          Plan a video around what you can film today, then shape your take with timed captions, speech tools and a vertical export.
         </p>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
           <StudioAction size="lg" className="hero-action" />
@@ -32,8 +32,7 @@ export function Hero() {
           </Link>
         </div>
         <p className="font-ui text-xs">
-          Shot planning is available today. Editing and MP4 export are in
-          development.
+          Start with a free 720p export. Your first 10 tokens unlock 1080p on one saved edit.
         </p>
       </div>
       <Art />

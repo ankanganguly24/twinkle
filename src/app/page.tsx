@@ -13,7 +13,7 @@ import { Plans } from "@/features/pricing/plans";
 
 const title = "Twinkle — Make your first fitness Reel";
 const description =
-  "Get fitness Reel ideas based on your audience, setup and feedback. See an example brief and watch a fitness editing demo.";
+  "Plan a fitness short around what you can film, edit with timed captions and speech tools, and export a 720p MP4 for free.";
 
 export const metadata: Metadata = {
   title: { absolute: title },

@@ -7,32 +7,24 @@ import {
 
 const questions = [
   [
-    "Can I record in my browser?",
-    "Yes, in a supported browser. Allow camera and microphone access, then record up to 60 seconds. You can also choose a clip from your device.",
+    "How does Twinkle choose an idea for me?",
+    "Today uses your creator profile and what you can film right now to shape a short idea and shot plan. Your likes and skips can guide future recommendations.",
   ],
   [
-    "Can I upload a video I already recorded?",
-    "Yes. Choose up to six video clips for local playback. If you already have a good take, you can go straight to the clip preview.",
+    "Can I record or bring in a video?",
+    "Yes. Record up to 60 seconds in a supported browser or choose existing clips. Your footage stays on your device unless you choose a cloud upload for editing.",
   ],
   [
-    "Can I export for Instagram Reels and YouTube Shorts?",
-    "Twinkle plans to export a 9:16 MP4 for both platforms. You can watch the manually assembled example today. Exporting your own footage is in development.",
+    "Can I edit and export my own video?",
+    "Yes. The editor supports a multi-clip timeline, timed captions, caption looks, speech tools and vertical MP4 exports. 720p exports are free; the first 1080p export for a saved edit uses 10 tokens.",
   ],
   [
-    "Can I bring my own photos or clips for cutaways?",
-    "Timed cutaways are planned. The knee-photo example shows how an attached image can stay lined up with the same phrase after a cut.",
+    "Can I add music or sound effects?",
+    "You can upload MP3 or WAV audio you have permission to use, place it on the timeline and adjust levels. Twinkle does not include a licensed music catalog yet.",
   ],
   [
-    "How will music work?",
-    "The planned editor can mix a cleared music bed under your voice. If you want to add a platform track in Instagram or YouTube, the planned export can leave the music bed off.",
-  ],
-  [
-    "What happens to my footage?",
-    "The current clip preview plays the files directly from your device. Twinkle does not upload those files. If a future processing feature needs a transfer, Twinkle will ask first.",
-  ],
-  [
-    "Can I make a video for free?",
-    "Yes. You can plan, edit and export at 720p for free. Starter tokens let you try 1080p on one saved edit. Paid token packs are shown as a preview.",
+    "What happens to cloud footage?",
+    "Cloud upload is optional. Source clips expire seven days after upload. Your saved project title and edit history remain after the media expires.",
   ],
 ];
 

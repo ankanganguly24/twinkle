@@ -10,6 +10,7 @@ const footerGroups = [
       ["Home", "/"],
       ["Use Case", "/use-case"],
       ["Pricing", "/pricing"],
+      ["Roadmap", "/roadmap"],
       ["Free Tools", "/tools"],
     ],
   },

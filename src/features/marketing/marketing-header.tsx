@@ -15,6 +15,7 @@ const links = [
   ["Home", "/"],
   ["Use Case", "/use-case"],
   ["Pricing", "/pricing"],
+  ["Roadmap", "/roadmap"],
 ];
 export function MarketingHeader() {
   const path = usePathname();

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Clock3 } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function Challenge() {
@@ -9,13 +9,14 @@ export function Challenge() {
       aria-labelledby="challenge-title"
     >
       <div>
-        <p className="kicker">30-day fitness challenge · Preview</p>
+        <p className="kicker">A plan for today · Sample</p>
         <h2 id="challenge-title" className="mt-5">
           One idea for today.
         </h2>
         <p className="mt-5 max-w-lg text-lg">
-          The planned coach starts with what you can film today. After you
-          publish, it helps you pick one thing to try in your next Reel.
+          Twinkle starts with what you can film today: a short script, a simple
+          shot list and a source when one is available. Check in as you build
+          your posting habit.
         </p>
         <Button className="mt-6" asChild>
           <Link href="/signup">
@@ -25,10 +26,8 @@ export function Challenge() {
       </div>
       <article className="border border-foreground/20 bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-secondary p-5 font-ui text-sm font-semibold">
-          <span>Day 1 of 30 · Sample brief</span>
-          <span className="inline-flex items-center gap-2">
-            <Clock3 className="size-4" aria-hidden />5 min to film
-          </span>
+          <span>Example · Fitness idea</span>
+          <span>Three-shot plan</span>
         </div>
         <div className="space-y-4 p-5 md:p-7">
           <h3>One thing I wish I’d known about bodyweight squats.</h3>

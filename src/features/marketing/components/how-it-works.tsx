@@ -9,7 +9,7 @@ const stages = [
   {
     name: "Choose an idea",
     title: "Start with one thing to teach.",
-    copy: "Pick a fitness topic or use a shot plan to decide what to film. Start with a hook, one thing to demonstrate and a takeaway.",
+    copy: "Get a fitness idea and short shot plan shaped by your profile and filming setup. Adapt how you shoot it when today looks different.",
     image: "/gear.webp",
     status: "Shot planner · Available",
     screen: "One squat cue",
@@ -19,22 +19,22 @@ const stages = [
   {
     name: "Record or upload",
     title: "Bring a take into the studio.",
-    copy: "Record a take or choose clips you already have. The example below shows the controls for the planned editing step.",
+    copy: "Record in your browser or choose clips you already have. Keep the footage on your device, or choose cloud upload when you want to use editing tools.",
     image: "/squat-demo.webp",
     status: "Recording and local preview",
     screen: "Open with your tip",
     detail: "Talk to camera, then show the movement.",
-    source: "Your take stays on this device",
+    source: "Cloud upload is your choice",
   },
   {
     name: "Review and export",
-    title: "Watch the cut before you post.",
-    copy: "The planned editor opens on a draft you can review. Fix a caption, restore a cut or swap the music before downloading a vertical MP4.",
+    title: "Shape your cut and export.",
+    copy: "Generate timed captions, choose a caption look, adjust speech and pacing, then export a vertical MP4 for Reels or Shorts.",
     image: "/squat-demo.webp",
-    status: "Export · Planned",
+    status: "Editor · Available",
     screen: "Ready for review",
     detail: "9:16 · English captions · Music under speech",
-    source: "Reels and YouTube Shorts",
+    source: "720p free · 1080p with tokens",
   },
 ];
 
