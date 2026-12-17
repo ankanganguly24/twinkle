@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { path as bundledProbePath } from "@ffprobe-installer/ffprobe";
 
 const execute = promisify(execFile);
 const probeSchema = z.object({
@@ -23,7 +24,7 @@ export async function inspectMediaFile(
   purpose: "source" | "audio" | "image",
 ) {
   const { stdout } = await execute(
-    process.env.FFPROBE_PATH || "ffprobe",
+    process.env.FFPROBE_PATH || bundledProbePath,
     [
       "-v",
       "error",

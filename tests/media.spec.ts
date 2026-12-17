@@ -228,6 +228,29 @@ test("mobile grants are scoped and revocable", async ({ request }) => {
   ).toBe(401);
 });
 
+test("public phone pairing requires consent on the phone and cannot authorize private upload", async ({ request }) => {
+  const owner = await user(request);
+  const sessions = `/api/projects/${owner.projectId}/mobile-upload-sessions`;
+  const pairing = await request.post(sessions, { headers: owner.headers, data: { publicConsent: true } });
+  expect(pairing.status()).toBe(201);
+  const session = await pairing.json();
+  expect(session.visibility).toBe("public");
+  const path = `/api/mobile-upload-sessions/${session.id}/claim`;
+  const claim = { grant: session.grant, file };
+  expect((await request.post(path, { data: claim })).status()).toBe(409);
+  const accepted = await request.post(path, { data: { ...claim, publicConsent: true } });
+  expect(accepted.status()).toBe(201);
+  const { endpoint, upload } = await accepted.json();
+  expect(endpoint).toBe("publicMedia");
+  const wrongMode = await request.post("/api/uploadthing?actionType=upload&slug=privateMedia", {
+    headers: { "x-twinkle-upload-grant": session.grant, "x-uploadthing-version": "7.7.4", "x-uploadthing-package": "uploadthing/client" },
+    data: { input: { projectId: owner.projectId, uploadId: upload.id }, files: [{ name: file.name, size: file.size, type: file.type, lastModified: Date.now() }] },
+  });
+  expect(wrongMode.ok()).toBe(false);
+  expect((await request.delete(`${sessions}/${session.id}`, { headers: owner.headers })).status()).toBe(204);
+  expect((await request.post(path, { data: { ...claim, publicConsent: true } })).status()).toBe(401);
+});
+
 test("owned jobs can be canceled and retried within attempt limits", async ({
   request,
 }) => {

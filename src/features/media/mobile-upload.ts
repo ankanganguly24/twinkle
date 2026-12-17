@@ -7,13 +7,15 @@ import {
   digest,
   checkSecret,
   projectRef,
+  requireStorage,
   reserveUpload,
   uploadSchema,
   verifyReservation,
 } from "./media-store";
 
 const sessions = () => projectStore().collection("mobileUploadSessions");
-export async function createMobile(uid: string, projectId: string) {
+export async function createMobile(uid: string, projectId: string, visibility: "private" | "public") {
+  requireStorage(visibility);
   const db = projectStore();
   const id = randomUUID();
   const secret = randomBytes(32).toString("hex");
@@ -36,10 +38,11 @@ export async function createMobile(uid: string, projectId: string) {
       projectId,
       secretHash: digest(secret),
       state: "waiting",
+      visibility,
       expiresAt,
     });
   });
-  return { id, grant: id + "." + secret, expiresAt };
+  return { id, grant: id + "." + secret, expiresAt, visibility };
 }
 export async function mobileStatus(
   uid: string,
@@ -73,10 +76,13 @@ export async function mobileStatus(
           projectStore().collection("mediaRecords").doc(data.uploadId),
         )
       : null;
-    const state = media?.get("state") === "ready" ? "completed" : data.state;
+    const mediaState = media?.get("state");
+    const state = mediaState === "ready" ? "completed"
+      : mediaState === "failed" ? "failed"
+      : mediaState === "processing" ? "processing" : data.state;
     return {
       id,
-      state: data.expiresAt <= Date.now() ? "expired" : state,
+      state: data.state === "canceled" ? "canceled" : data.expiresAt <= Date.now() && mediaState !== "ready" ? "expired" : state,
       expiresAt: data.expiresAt,
       uploadId: data.uploadId ?? null,
     };
@@ -84,7 +90,8 @@ export async function mobileStatus(
 }
 export const claimSchema = z.strictObject({
   grant: z.string().max(150),
-  file: uploadSchema,
+  file: uploadSchema.refine(file => file.purpose === "source"),
+  publicConsent: z.literal(true).optional(),
 });
 async function validateGrant(grant: string) {
   const [id, secret, extra] = grant.split(".");
@@ -111,14 +118,20 @@ export async function claimMobile(
   id: string,
   grant: string,
   file: z.infer<typeof uploadSchema>,
+  publicConsent?: true,
 ) {
   const session = await validateGrant(grant);
   if (session.id !== id) throw new ProjectError(401, "Invalid upload grant.");
+  const visibility = session.data.visibility === "public" ? "public" : "private";
+  if (visibility === "public" && !publicConsent)
+    throw new ProjectError(409, "Confirm that anyone with the link can access this video before uploading.");
   const upload = await reserveUpload(
     session.data.uid,
     session.data.projectId,
     file,
     "mobile_" + id,
+    undefined,
+    visibility,
   );
   await projectStore().runTransaction(async (tx) => {
     const ref = sessions().doc(id);
@@ -137,7 +150,7 @@ export async function claimMobile(
   return {
     upload,
     projectId: session.data.projectId,
-    endpoint: "privateMedia",
+    endpoint: visibility === "public" ? "publicMedia" : "privateMedia",
   };
 }
 export async function verifyMobile(
@@ -146,14 +159,16 @@ export async function verifyMobile(
   uploadId: string,
   size: number,
   type: string,
+  visibility: "private" | "public",
 ) {
   const { data } = await validateGrant(grant);
   if (
     data.state !== "claimed" ||
+    (data.visibility ?? "private") !== visibility ||
     data.projectId !== projectId ||
     data.uploadId !== uploadId
   )
     throw new ProjectError(401, "Invalid upload grant.");
-  await verifyReservation(data.uid, projectId, uploadId, size, type);
+  await verifyReservation(data.uid, projectId, uploadId, size, type, visibility);
   return data.uid as string;
 }

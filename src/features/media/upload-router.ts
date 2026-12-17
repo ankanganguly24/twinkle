@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { createUploadthing, UTFiles, type FileRouter } from "uploadthing/next";
 import { UploadThingError } from "uploadthing/server";
 import { z } from "zod";
@@ -7,6 +8,7 @@ import { getIdentity } from "../account/firebase-api";
 import { verifyReservation, finishUpload, provider } from "./media-store";
 import { resourceId } from "../projects/project-schema";
 import { verifyMobile } from "./mobile-upload";
+import { runProbe } from "./media-worker";
 
 const f = createUploadthing();
 function createMediaRoute(visibility: "private" | "public") {
@@ -36,9 +38,10 @@ function createMediaRoute(visibility: "private" | "public") {
               input.uploadId,
               file.size,
               file.type,
+              visibility,
             )
           : (await getIdentity(getSessionToken(req))).uid;
-        await verifyReservation(
+        if (!grant) await verifyReservation(
           uid,
           input.projectId,
           input.uploadId,
@@ -57,18 +60,13 @@ function createMediaRoute(visibility: "private" | "public") {
       }
     })
     .onUploadComplete(async ({ metadata, file }) => {
-      try {
-        return await finishUpload(
-          metadata.uid,
-          metadata.projectId,
-          metadata.uploadId,
-          file,
-        );
-      } catch {
+      const result = await finishUpload(metadata.uid, metadata.projectId, metadata.uploadId, file).catch(async () => {
         // The reservation may have expired or been canceled during transfer.
         await provider().deleteFiles(file.key);
         throw new UploadThingError("Upload could not be registered.");
-      }
+      });
+      after(() => runProbe(result.jobId));
+      return result;
     });
 }
 export const mediaRouter = {

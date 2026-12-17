@@ -91,7 +91,7 @@ Read an owned job. Returns 200 with state, progress, assetId and sanitized error
 
 #### `GET /api/projects/{projectId}/mobile-upload-sessions/{sessionId}`
 
-Read the owner's pairing state, expiry and upload ID.
+Read the owner's pairing state, expiry and upload ID. The state is `waiting`, `claimed`, `processing`, `completed`, `failed`, `expired` or `canceled`. The clip is available to the editor when the state reaches `completed`.
 
 #### `GET /api/capabilities`
 
@@ -141,11 +141,11 @@ Retry a failed or canceled owned job while its media remains available, up to th
 
 #### `POST /api/projects/{projectId}/mobile-upload-sessions`
 
-Create a ten-minute pairing grant for the owned project. Returns 201 with id, grant and expiresAt. No body.
+Create a ten-minute pairing grant for the owned project. Omit the body or send `{}` for a private upload. Send `{ "publicConsent": true }` to authorize a public upload that anyone with the file link can access. Returns 201 with `id`, `grant`, `expiresAt` and `visibility`. Returns 503 when the requested storage mode is unavailable.
 
 #### `POST /api/mobile-upload-sessions/{sessionId}/claim`
 
-Exchange the grant and file fields for a reservation. Returns 201 with upload, projectId and endpoint. Send the grant as x-twinkle-upload-grant on the subsequent UploadThing request.
+Exchange `grant` and video `file` fields for a reservation. Public grants additionally require `publicConsent: true` in the claim body. Returns 201 with `upload`, `projectId` and the matching `privateMedia` or `publicMedia` endpoint. Send the grant as `x-twinkle-upload-grant` on the subsequent UploadThing request. Returns 401 for invalid or revoked grants, 409 for missing public consent or a conflicting claim, and 503 if its storage mode is unavailable.
 
 #### `POST /api/processing/estimates`
 

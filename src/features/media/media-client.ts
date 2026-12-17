@@ -183,17 +183,17 @@ export async function importProjectAsset(projectId: string, input: {
     },
   );
 }
-export async function createMobileUploadSession(projectId: string) {
+export async function createMobileUploadSession(projectId: string, publicConsent = false) {
   return mediaRequest(
     `/api/projects/${encodeURIComponent(projectId)}/mobile-upload-sessions`,
-    z.object({ id: z.string(), grant: z.string(), expiresAt: z.number() }),
-    { method: "POST", body: JSON.stringify({}) },
+    z.object({ id: z.string(), grant: z.string(), expiresAt: z.number(), visibility: z.enum(["private", "public"]).default("private") }),
+    { method: "POST", body: JSON.stringify(publicConsent ? { publicConsent: true } : {}) },
   );
 }
 export async function getMobileUploadSession(projectId: string, sessionId: string) {
   return mediaRequest(
     `/api/projects/${encodeURIComponent(projectId)}/mobile-upload-sessions/${encodeURIComponent(sessionId)}`,
-    z.object({ id: z.string(), state: z.enum(["waiting", "claimed", "completed", "expired", "canceled"]), expiresAt: z.number(), uploadId: z.string().nullable() }),
+    z.object({ id: z.string(), state: z.enum(["waiting", "claimed", "processing", "completed", "failed", "expired", "canceled"]), expiresAt: z.number(), uploadId: z.string().nullable() }),
   );
 }
 export async function cancelMobileUploadSession(projectId: string, sessionId: string) {

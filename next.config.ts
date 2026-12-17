@@ -3,6 +3,10 @@ const config: NextConfig = {
   distDir: process.env.TWINKLE_DIST_DIR ?? ".next",
   devIndicators: false,
   poweredByHeader: false,
+  serverExternalPackages: ["@ffprobe-installer/ffprobe"],
+  outputFileTracingIncludes: {
+    "/api/*": ["./node_modules/@ffprobe-installer/*/ffprobe*"],
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "img.youtube.com", pathname: "/vi/**" },

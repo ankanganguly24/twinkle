@@ -1,5 +1,6 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
 import { getIdentity, AccountApiError } from "../account/firebase-api";
 import { getSessionToken, sameOrigin } from "../account/auth-routes";
 import { body, parse } from "../projects/project-routes";
@@ -25,17 +26,21 @@ export async function handleMobile(
     if (action === "claim") {
       const input = parse(claimSchema, await body(request));
       return NextResponse.json(
-        await claimMobile(parse(resourceId, id), input.grant, input.file),
+        await claimMobile(parse(resourceId, id), input.grant, input.file, input.publicConsent),
         { status: 201, headers },
       );
     }
     const { uid } = await getIdentity(getSessionToken(request));
     const project = parse(resourceId, projectId);
-    if (action === "create")
-      return NextResponse.json(await createMobile(uid, project), {
+    if (action === "create") {
+      const hasBody = request.body && request.headers.get("content-length") !== "0" &&
+        (request.headers.has("content-type") || request.headers.has("transfer-encoding"));
+      const input = hasBody ? parse(z.strictObject({ publicConsent: z.literal(true).optional() }), await body(request)) : {};
+      return NextResponse.json(await createMobile(uid, project, input.publicConsent ? "public" : "private"), {
         status: 201,
         headers,
       });
+    }
     const result = await mobileStatus(
       uid,
       project,
