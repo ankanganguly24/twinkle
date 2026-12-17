@@ -5,9 +5,11 @@ import type { preferenceContext } from "./creator-memory-schema";
 import type { Profile } from "@/features/account/profile";
 import type { FilmingSetup } from "@/features/studio/reel-planner";
 import {
+  discoveryIdeasSchema,
   ideaPlanSchema,
   type IdeaPlan,
 } from "./ideas-schema";
+import { discoveryInstructions } from "./discovery-skill";
 
 const completionSchema = z.object({
   choices: z.array(
@@ -82,6 +84,15 @@ async function requestJson<T>(
     console.warn("Idea provider output was not JSON");
     return null;
   }
+}
+
+export async function generateDiscoveryIdeas(profile: Profile, brief: string, setup: FilmingSetup) {
+  const result = await requestJson({
+    task: discoveryInstructions,
+    context: { brief, niche: profile.niche, format: profile.format, language: profile.language, setup },
+    output: { ideas: [{ title: "string", hook: "string", payoff: "string", script: "string", shots: ["string"], why: "string" }] },
+  }, z.strictObject({ ideas: discoveryIdeasSchema }), 8000);
+  return result?.ideas;
 }
 
 export async function generateIdeaWithOpenRouter(

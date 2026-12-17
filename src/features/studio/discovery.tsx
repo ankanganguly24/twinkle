@@ -13,10 +13,13 @@ import type { Profile } from "@/features/account/profile";
 import { auth } from "@/features/account/firebase";
 import {
   ideasSearchResponseSchema,
+  type DiscoveryIdea,
   type YouTubeIdea,
 } from "@/features/ideas/ideas-schema";
+import { localDiscoveryIdeas } from "@/features/ideas/discovery-skill";
 import { useDashboard } from "./dashboard-state";
 import { addCreatorContext } from "./reel-brief";
+import { parseFilmingSetup } from "./reel-planner";
 import { references, searchReferences, type Reference } from "./references";
 
 export function ReferenceDate({
@@ -45,6 +48,7 @@ export function Discovery({
   const [minViews, setMinViews] = useState("1000");
   const [previewId, setPreviewId] = useState<string>();
   const [youtubeResults, setYoutubeResults] = useState<YouTubeIdea[]>([]);
+  const [ideas, setIdeas] = useState<DiscoveryIdea[]>([]);
   const [youtubeRanking, setYoutubeRanking] = useState<"perplexity" | "youtube">("youtube");
   const [youtubeMessage, setYoutubeMessage] = useState("");
   const [searchingYoutube, setSearchingYoutube] = useState(false);
@@ -61,15 +65,26 @@ export function Discovery({
     }
     setSearchingYoutube(true);
     setYoutubeResults([]);
+    setIdeas([]);
     setPreviewId(undefined);
     setYoutubeMessage("Checking videos against your brief…");
+    const setup = parseFilmingSetup(value, profile.format);
+    function showIdeas(plans = localDiscoveryIdeas(value, profile, setup)) {
+      setIdeas(plans);
+      setYoutubeMessage(`${plans.length} original ideas for your brief.`);
+    }
     try {
       const params = new URLSearchParams({ q: value, days, region, minViews });
       const response = await fetch(`/api/ideas/search?${params}`, {
         headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+        signal: AbortSignal.timeout(45_000),
       });
       const payload: unknown = await response.json().catch(() => null);
       if (!response.ok) {
+        if (response.status === 429 || response.status >= 500) {
+          showIdeas();
+          return;
+        }
         const error =
           typeof payload === "object" &&
           payload !== null &&
@@ -77,24 +92,21 @@ export function Discovery({
           typeof payload.error === "string"
             ? payload.error
             : "YouTube discovery is temporarily unavailable.";
-        throw new Error(error);
+        setYoutubeMessage(error);
+        return;
       }
       const result = ideasSearchResponseSchema.parse(payload);
+      if (!result.youtube.length) {
+        showIdeas(result.ideas);
+        return;
+      }
       setYoutubeResults(result.youtube);
       setYoutubeRanking(result.ranking);
       setYoutubeMessage(
-        result.message ??
-          (result.youtube.length
-            ? `${result.youtube.length} recent videos found.`
-            : "No videos met these filters. Try a longer date range or a lower view minimum."),
+        result.message ?? `${result.youtube.length} recent videos found.`,
       );
-    } catch (error) {
-      setYoutubeResults([]);
-      setYoutubeMessage(
-        error instanceof Error
-          ? error.message
-          : "YouTube discovery is temporarily unavailable.",
-      );
+    } catch {
+      showIdeas();
     } finally {
       setSearchingYoutube(false);
     }
@@ -243,6 +255,27 @@ export function Discovery({
         {youtubeMessage}
       </p>
       <p className="text-sm text-muted-foreground" role="status">{memory.message}</p>
+      {ideas.length > 0 && (
+        <section className="mt-4" aria-labelledby="original-ideas-title">
+          <h2 id="original-ideas-title" className="text-xl">Original ideas</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Filming concepts based on your brief.</p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {ideas.map(idea => (
+              <article key={idea.title} className="flex min-w-0 flex-col gap-3 break-words border bg-card p-4">
+                <h3 className="text-xl">{idea.title}</h3>
+                <p className="text-sm"><strong>Hook</strong> {idea.hook}</p>
+                <p className="text-sm"><strong>Payoff</strong> {idea.payoff}</p>
+                <p className="text-sm text-muted-foreground">{idea.why}</p>
+                <Button type="button" className="mt-auto self-start" onClick={() => {
+                  const setup = parseFilmingSetup(query, profile.format);
+                  prepareBrief(addCreatorContext(idea, profile), setup.existing ? "existing" : setup.silent ? "quiet" : "spoken");
+                  router.push("/dashboard/editor?brief=1");
+                }}>Make this video <ArrowRight /></Button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       {youtubeResults.length > 0 && (
         <section className="mt-3" aria-labelledby="youtube-results-title">
           <h2 id="youtube-results-title" className="text-xl">YouTube research results</h2>

@@ -14,6 +14,7 @@ import {
 } from "./ideas-schema";
 import {
   adaptIdeaWithOpenRouter,
+  generateDiscoveryIdeas,
   generateIdeaWithOpenRouter,
 } from "./ideas-provider";
 import { IdeaApiError } from "./idea-routes-error";
@@ -25,6 +26,7 @@ import { clearCreatorMemory, readCreatorMemory, saveCreatorFeedback } from "./cr
 import { feedbackInputSchema, preferenceContext } from "./creator-memory-schema";
 import { isQuickSilentSetup, quickFilmPlan } from "@/features/studio/quick-film-plan";
 import { getDailyIdea } from "./daily-idea";
+import { localDiscoveryIdeas } from "./discovery-skill";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -175,47 +177,50 @@ export async function handleIdeaSearch(request: NextRequest) {
     );
     const query = queryInput.q || profile.niche;
     if (!researchTerms(query).length) throw new IdeaApiError(400, "Describe the subject you want to research.");
-    const youtubeConfigured = Boolean(process.env.YOUTUBE_API_KEY);
-    if (!youtubeConfigured)
-      return reply({
-        youtube: [],
-        youtubeAvailable: false,
-        ranking: "youtube",
-        message: "Video search is temporarily unavailable.",
-      });
-
-    await consumeIdeaProviderRequest(uid, "youtube");
-    const [videos, memory] = await Promise.all([
-      searchYoutubeShortCandidates(query, profile, queryInput),
-      readCreatorMemory(uid),
-    ]);
-    const skipped = new Set(memory.filter(item => item.kind === "youtube" && item.reaction === "skip").map(item => item.id));
-    let candidates = videos.filter(video => !skipped.has(video.id));
-    const focused = focusedSearchQuery(query);
-    if (!candidates.length && focused && focused !== query.toLowerCase()) {
+    let youtubeAvailable = Boolean(process.env.YOUTUBE_API_KEY);
+    if (youtubeAvailable) {
       try {
         await consumeIdeaProviderRequest(uid, "youtube");
-        candidates = (await searchYoutubeShortCandidates(focused, profile, queryInput, query))
-          .filter(video => !skipped.has(video.id));
+        const [videos, memory] = await Promise.all([
+          searchYoutubeShortCandidates(query, profile, queryInput),
+          readCreatorMemory(uid),
+        ]);
+        const skipped = new Set(memory.filter(item => item.kind === "youtube" && item.reaction === "skip").map(item => item.id));
+        let candidates = videos.filter(video => !skipped.has(video.id));
+        const focused = focusedSearchQuery(query);
+        if (!candidates.length && focused && focused !== query.toLowerCase()) {
+          await consumeIdeaProviderRequest(uid, "youtube");
+          candidates = (await searchYoutubeShortCandidates(focused, profile, queryInput, query))
+            .filter(video => !skipped.has(video.id));
+        }
+        if (candidates.length) {
+          if (process.env.OPENROUTER_API_KEY && candidates.length > 1) {
+            try {
+              await consumeIdeaProviderRequest(uid, "openrouter");
+              const result = await rankTrendingVideos(candidates, profile.niche, query, preferenceContext(memory));
+              return reply({ ...result, youtubeAvailable: true });
+            } catch {
+              console.warn("Discovery ranking unavailable; returning relevant videos");
+            }
+          }
+          return reply({ youtube: candidates.slice(0, trendResultLimit), ranking: "youtube", youtubeAvailable: true });
+        }
       } catch (error) {
-        if (!(error instanceof IdeaApiError) || ![429, 502].includes(error.status)) throw error;
+        youtubeAvailable = false;
+        console.warn("Video discovery unavailable", { status: error instanceof IdeaApiError ? error.status : 503 });
       }
     }
-    let canRank = false;
-    if (process.env.OPENROUTER_API_KEY && candidates.length > 1) {
+    const setup = parseFilmingSetup(query, profile.format);
+    let ideas = localDiscoveryIdeas(query, profile, setup);
+    if (process.env.OPENROUTER_API_KEY) {
       try {
         await consumeIdeaProviderRequest(uid, "openrouter");
-        canRank = true;
+        ideas = await generateDiscoveryIdeas(profile, query, setup) ?? ideas;
       } catch {
-        // Preserve YouTube results when the shared AI quota cannot be reserved.
+        console.warn("Discovery idea generation unavailable; returning local concepts");
       }
     }
-    const result = canRank
-      ? await rankTrendingVideos(candidates, profile.niche, query, preferenceContext(memory))
-      : { youtube: candidates.slice(0, trendResultLimit), ranking: "youtube" };
-    return reply({ ...result, youtubeAvailable: true,
-      ...(result.youtube.length === 0 && { message: "No videos matched this brief within your filters." }),
-    });
+    return reply({ youtube: [], ideas, youtubeAvailable, ranking: "youtube" });
   } catch (error) {
     return errorReply(error);
   }

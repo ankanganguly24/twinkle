@@ -40,6 +40,11 @@ export const ideaPlanSchema = z.strictObject({
   why: z.string().trim().min(1).max(1000),
 });
 
+export const discoveryIdeaSchema = ideaPlanSchema.extend({ hook: ideaText, payoff: ideaText });
+export const discoveryIdeasSchema = z.array(discoveryIdeaSchema).length(3)
+  .refine(ideas => new Set(ideas.map(idea => idea.title.toLowerCase())).size === ideas.length);
+export type DiscoveryIdea = z.infer<typeof discoveryIdeaSchema>;
+
 const planSourceSchema = z.strictObject({
   title: z.string().trim().min(1).max(300),
   url: z.string().url().max(2048),
@@ -78,6 +83,7 @@ export const youtubeIdeaSchema = z.strictObject({
 
 export const ideasSearchResponseSchema = z.strictObject({
   youtube: z.array(youtubeIdeaSchema).max(10),
+  ideas: discoveryIdeasSchema.optional(),
   ranking: z.enum(["perplexity", "youtube"]),
   youtubeAvailable: z.boolean(),
   message: z.string().max(240).optional(),

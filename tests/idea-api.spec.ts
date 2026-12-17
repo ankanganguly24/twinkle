@@ -40,6 +40,26 @@ test("an onboarded creator can plan locally and invalid provider requests are re
   expect((await page.request.get("/api/ideas/search?q=one&q=two", { headers })).status()).toBe(400);
   await page.getByRole("link", { name: "Ideas & inspirations" }).click();
   await expect(page.getByText("Use a public Short or Reel as inspiration")).toHaveCount(0);
+  const brief = "A first gym visit for someone with gym anxiety";
+  if (process.env.YOUTUBE_API_KEY === "" && process.env.OPENROUTER_API_KEY === "") {
+    const search = await page.request.get(`/api/ideas/search?q=${encodeURIComponent(brief)}`, { headers });
+    expect(search.status()).toBe(200);
+    expect(await search.json()).toMatchObject({ youtube: [], youtubeAvailable: false, ideas: [
+      { title: expect.stringContaining(brief) }, { title: expect.stringContaining(brief) }, { title: expect.stringContaining(brief) },
+    ] });
+  }
+  const field = page.getByRole("textbox", { name: "What do you want inspiration for?" });
+  const originalIdeas = page.getByRole("region", { name: "Original ideas" });
+  await page.route("**/api/ideas/search?*", route => route.fulfill({ json: { youtube: [], youtubeAvailable: true, ranking: "youtube" } }), { times: 1 });
+  await field.fill(brief);
+  await page.getByRole("button", { name: "Research videos" }).click();
+  await expect(originalIdeas.getByRole("article")).toHaveCount(3);
+  await page.route("**/api/ideas/search?*", route => route.fulfill({ status: 503, json: { error: "Unavailable" } }), { times: 1 });
+  await field.fill("A quiet stretch routine at my desk");
+  await page.getByRole("button", { name: "Research videos" }).click();
+  await expect(originalIdeas.getByRole("heading", { name: /A quiet stretch routine at my desk/ })).toHaveCount(3);
+  await originalIdeas.getByRole("button", { name: "Make this video" }).first().click();
+  await expect(page).toHaveURL("/dashboard/editor?brief=1");
   expect((await page.request.post("/api/ideas/inspiration", { headers, data: {} })).status()).toBe(404);
 });
 

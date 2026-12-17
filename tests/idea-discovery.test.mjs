@@ -1,11 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  discoveryIdeasSchema,
   filmNowInputSchema,
   ideaSearchInputSchema,
   youtubeIdeaSchema,
 } from "../src/features/ideas/ideas-schema.ts";
 import { getTrendOrder } from "../src/features/ideas/trend-order.ts";
+import { localDiscoveryIdeas } from "../src/features/ideas/discovery-skill.ts";
+
+test("the discovery skill produces three distinct, filmable concepts without external sources", () => {
+  const brief = "A simple gym bag UGC demo from my chair";
+  const profile = { niche: "Fitness", format: "Silent vlog", language: "Hinglish" };
+  const plans = discoveryIdeasSchema.parse(localDiscoveryIdeas(brief, profile, { silent: true, seated: true, existing: false, seconds: 10, ugc: true }));
+  assert.equal(plans.length, 3);
+  for (const idea of plans) {
+    assert.ok(idea.title.includes(brief));
+    assert.match(idea.script, /On-screen text.*\b(?:karo|change)\b/);
+    assert.match(idea.shots[0], /stay seated/);
+    assert.match(idea.shots[1], /same clip/);
+    assert.ok(!("source" in idea));
+  }
+  assert.equal(discoveryIdeasSchema.safeParse([plans[0], plans[0], plans[2]]).success, false);
+});
 
 test("Film Now accepts bounded local, adapted and daily plans", () => {
   assert.deepEqual(filmNowInputSchema.parse({}), {
