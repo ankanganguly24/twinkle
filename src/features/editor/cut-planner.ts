@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { consumeIdeaProviderRequest } from "@/features/ideas/idea-limits";
+import { openRouterModels } from "@/lib/openrouter-models";
 import type { CutDecision } from "./auto-edit-schema";
 import type { Analysis } from "./first-cut";
 
@@ -17,8 +18,8 @@ export async function planCut(uid: string, analysis: Analysis, bank: CutDecision
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: process.env.OPENROUTER_EDITOR_MODEL || "openai/gpt-4.1-mini",
-        max_completion_tokens: 250,
+        models: openRouterModels(process.env.OPENROUTER_EDITOR_MODEL),
+        max_tokens: 250,
         temperature: 0,
         response_format: { type: "json_object" },
         provider: { require_parameters: true, data_collection: "deny" },

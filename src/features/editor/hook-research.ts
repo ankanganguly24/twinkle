@@ -1,8 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { consumeIdeaProviderRequest } from "@/features/ideas/idea-limits";
+import { openRouterModels } from "@/lib/openrouter-models";
 
-const model = "openai/gpt-4.1-mini";
 const envelope = z.object({ choices: z.array(z.object({ message: z.object({ content: z.string().max(1000) }) })).min(1) });
 const selection = z.strictObject({ pick: z.int().min(1).max(16) });
 
@@ -26,8 +26,8 @@ export async function pickResearchedHook(uid: string, research: { candidates: st
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model,
-        max_completion_tokens: 80,
+        models: openRouterModels(),
+        max_tokens: 80,
         temperature: 0,
         response_format: { type: "json_object" },
         provider: { require_parameters: true, data_collection: "deny" },

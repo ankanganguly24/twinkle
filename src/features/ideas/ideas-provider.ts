@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { openRouterModels } from "@/lib/openrouter-models";
 import type { preferenceContext } from "./creator-memory-schema";
 import type { Profile } from "@/features/account/profile";
 import type { FilmingSetup } from "@/features/studio/reel-planner";
@@ -39,11 +40,11 @@ async function requestJson<T>(
       method: "POST",
       headers: headers(apiKey),
       body: JSON.stringify({
-        model: "openai/gpt-4.1-mini",
+        models: openRouterModels(),
         temperature: 0.65,
         response_format: { type: "json_object" },
         provider: { require_parameters: true, data_collection: "deny" },
-        max_completion_tokens: 700,
+        max_tokens: 700,
         messages: [
           {
             role: "system",

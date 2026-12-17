@@ -69,7 +69,7 @@ The Firebase web configuration is public. All other provider credentials are ser
 ### Optional providers and media processing
 
 - Without `YOUTUBE_API_KEY`, Ideas can still use its reviewed reference library, but live YouTube search is unavailable.
-- Without `OPENROUTER_API_KEY`, AI-generated ideas and AI-assisted choices fall back to local or deterministic behavior.
+- Idea and editor chat requests try GPT-4.1, Gemini 2.5 Flash Lite and GPT-4.1 Mini in that order. `OPENROUTER_EDITOR_MODEL` sets a preferred model for first-cut planning with up to two backups. If chat models are unavailable, or `OPENROUTER_API_KEY` is missing, these features fall back to local or deterministic behavior.
 - UploadThing must be configured before cloud upload is available. Private media requires an UploadThing app that supports private ACLs. Public upload is a separate opt-in path.
 - Set the FFmpeg, FFprobe, speech model, and output directory variables only when those runtimes are installed and available to the server. A user-facing control may be disabled or return a configuration error when its worker is unavailable. For speech cleanup and timing analysis, use the existing faster-whisper Python environment (including NumPy and the bundled Silero voice activity model). The cleaned editor preview uses a private render of the saved revision. Source files stay intact.
 - Source media and generated outputs are temporary. Files expire after seven days; Twinkle does not promise a cloud backup.
