@@ -4,11 +4,12 @@ import { z } from "zod";
 import { projectStore } from "@/features/projects/project-store";
 import { IdeaApiError } from "./idea-routes-error";
 
-type Provider = "openrouter" | "youtube";
+type Provider = "openrouter" | "youtube" | "transcription";
 
 const limits: Record<Provider, { userMinute: number; userDay: number; globalDay: number }> = {
   openrouter: { userMinute: 5, userDay: 10, globalDay: 40 },
   youtube: { userMinute: 6, userDay: 10, globalDay: 70 },
+  transcription: { userMinute: 3, userDay: 8, globalDay: 20 },
 };
 
 const counterSchema = z.object({

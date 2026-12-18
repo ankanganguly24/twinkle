@@ -21,6 +21,7 @@ const capabilitiesSchema = z.object({
   uploads: z.boolean(),
   publicUploads: z.boolean(),
   operations: z.array(z.string()),
+  hostedTranscription: z.boolean().default(false),
   maxFileBytes: z.number(),
   maxDurationMs: z.number(),
   retentionDays: z.number(),

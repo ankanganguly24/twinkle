@@ -76,6 +76,7 @@ For Vercel, use a dedicated service account in the configured Firebase project w
 - UploadThing must be configured before cloud upload is available. Private media requires an UploadThing app that supports private ACLs. Public upload is a separate opt-in path.
 - Phone pairing uses private storage when configured. The public QR option is available on public-only storage and requires consent on both devices. A bundled FFprobe binary checks uploaded video files unless `FFPROBE_PATH` overrides it.
 - Set the FFmpeg, FFprobe, speech model, and output directory variables only when those runtimes are installed and available to the server. A user-facing control may be disabled or return a configuration error when its worker is unavailable. For speech cleanup and timing analysis, use the existing faster-whisper Python environment (including NumPy and the bundled Silero voice activity model). The cleaned editor preview uses a private render of the saved revision. Source files stay intact.
+- Vercel without a local Whisper model uses the configured OpenRouter key for word-timed transcription after the creator consents to sending extracted audio. The hosted worker uses quiet gaps for conservative timing edits and FFmpeg noise reduction for audio cleanup. Speech isolation and independent filler recovery require the local Python worker. Hosted transcription has a separate daily request limit to bound provider costs.
 - Source media and generated outputs are temporary. Files expire after seven days; Twinkle does not promise a cloud backup.
 
 ## API and product docs

@@ -30,6 +30,7 @@ import {
   style,
 } from "./schema";
 import { produce } from "./render";
+import { hostedTranscriptionAvailable } from "./hosted-transcription";
 import { fastFitnessTip } from "./auto-edit-schema";
 import { analysisSchema, assembleFirstCut, suggestFirstCut } from "./first-cut";
 import { planCut } from "./cut-planner";
@@ -75,6 +76,7 @@ export const processing = z.strictObject({
   options: z
     .strictObject({
       speechAnalysis: z.boolean(),
+      allowCloudTranscription: z.boolean(),
       noiseReduction: z.number().min(0).max(1),
       normalize: z.boolean(),
       style,
@@ -190,8 +192,10 @@ export async function enqueue(
   if (
     (processInput?.operation === "transcribe" || processInput?.operation === "auto_edit") &&
     !process.env.WHISPER_MODEL_DIR
-  )
-    fail("Speech recognition unavailable.", 503);
+  ) {
+    if (!hostedTranscriptionAvailable()) fail("Speech recognition unavailable.", 503);
+    if (!processInput.options.allowCloudTranscription) fail("Hosted audio transcription requires your permission.", 403);
+  }
   const project = projectRef(uid, p),
     db = projectStore();
   const jobId = digest(JSON.stringify([uid, p, kind, k])),
@@ -511,7 +515,7 @@ export async function runEditorJob(jobId: string) {
       let analysis = cached.success && cached.data.silences && existing.get("expiresAt") > Date.now() ? cached.data : null;
       if (!analysis) {
         analysis = analysisSchema.parse((await produce({
-          ...work, processInput: { operation: "transcribe", assetId: work.assetId, options: {} },
+          ...work, processInput: { operation: "transcribe", assetId: work.assetId, options: work.processInput.options },
         }, assets)).result);
         const checkpoint = { ...analysis, assetId: work.assetId, expiresAt: work.expires };
         const saved = await db.runTransaction(async tx => {

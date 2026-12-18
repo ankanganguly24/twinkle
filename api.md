@@ -95,7 +95,7 @@ Read the owner's pairing state, expiry and upload ID. The state is `waiting`, `c
 
 #### `GET /api/capabilities`
 
-Return available upload and processing capabilities and limits for the signed-in user.
+Return available upload and processing capabilities and limits for the signed-in user. `hostedTranscription` indicates that speech recognition sends the extracted audio to the configured speech recognition service and requires explicit consent.
 
 #### `GET /api/usage`
 
@@ -127,7 +127,7 @@ Import a rights-confirmed file from an exact HTTPS host in MEDIA_IMPORT_HOSTS. S
 
 Send `assetId` and `operation`. For `inspect_media` this returns the existing owned job ID and schedules pending inspection using the bundled FFprobe or the configured override. For `transcribe`, `generate_captions`, `suggest_cuts` or `clean_audio`, supply an Idempotency-Key and optionally a revisionId and options. These operations work on the source clip. Caption and cut proposals require its transcript and return 409 if missing. Options include style, emphasis, emoji, noiseReduction (0–1) and normalize. Returns 202 with jobId and exportId for new operations. Transcription and caption generation also start the queued worker after the response. Read results through the export detail route. Review the proposed track before applying it with PUT. Missing runtime configuration returns 503, invalid fields 400, missing sources 404, unavailable sources 409 or 410 and rate limits 429.
 
-For speech editing, send `{ "operation": "transcribe", "assetId": "…", "options": { "speechAnalysis": true } }`. The local worker calculates voice activity and checks timed filler sounds separately from the readable transcript. The owned transcript endpoint can return `speechAnalysisVersion`, `speech` and `fillers` after analysis completes.
+For speech editing, send `{ "operation": "transcribe", "assetId": "…", "options": { "speechAnalysis": true } }`. The local worker calculates voice activity and checks timed filler sounds separately from the readable transcript. On hosted deployments, set `options.allowCloudTranscription: true` only after the creator explicitly agrees to send extracted audio to the speech recognition provider. Without consent the job returns 403. Hosted transcription returns actual word timings and uses detected quiet gaps for conservative pause edits. The owned transcript endpoint can return `speechAnalysisVersion`, `speech` and `fillers` after analysis completes. Hosted requests are limited separately from idea research.
 
 For a first cut, send `{"operation":"auto_edit","assetId":"…","autoEdit":{"templateId":"fast-fitness-tip","templateVersion":1,"baseVersion":0,"allowAI":false}}` with an `Idempotency-Key`. The ready source must belong to this project and be at most 90 seconds and 256 MiB. If `allowAI` is true, the planner may receive short transcript excerpts. The worker reuses or checkpoints local source analysis and stores a proposal without changing the selected revision. Poll GET export detail by the returned job ID for `result.edit` and `result.baseVersion`. The export listing marks these jobs with `stage: "first-cut"`. An outdated base version returns 412. Existing retry and cancellation APIs apply.
 
@@ -304,7 +304,7 @@ List reusable creator-owned assets such as music, graphics and logos across auth
 
 #### `GET /api/projects/{projectId}/transcript`
 
-Return detected language, timestamped words, speaker labels where available, and transcriber confidence. Optional assetId, defaults to latest. Returns 200 with language, confidence, words and expiresAt. Local Whisper does not infer speaker identities.
+Return detected language, timestamped words, speaker labels and transcriber confidence when available. Optional assetId, defaults to latest. Returns 200 with language, words, expiresAt and optional confidence. Local Whisper does not infer speaker identities.
 
 #### `GET /api/projects/{projectId}/captions`
 

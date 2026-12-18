@@ -1,6 +1,7 @@
 import "server-only";
 import { isFillerWord } from "./speech-timing";
 import { analysisSchema } from "./first-cut";
+import { hostedTranscriptionAvailable, transcribeHosted } from "./hosted-transcription";
 import { isDesignedCaption } from "./caption-presets";
 import { timedCaptionAss } from "./caption-ass";
 import { execFile } from "node:child_process";
@@ -41,7 +42,7 @@ type Work = {
 };
 const transcript = z.object({
   language: z.string(),
-  confidence: z.number(),
+  confidence: z.number().optional(),
   words: z.array(word).max(2000),
 });
 async function proposals(work: Work, input: Processing) {
@@ -243,7 +244,8 @@ export async function produce(
       if (pcm !== wav) await execute(process.env.FFMPEG_PATH || ffmpeg.path, [
         "-v", "error", "-nostdin", "-i", pcm, "-ar", "16000", wav,
       ], { timeout: 30_000 });
-      const { stdout } = await execute(
+      const hosted = hostedTranscriptionAvailable();
+      const result = hosted ? transcript.merge(analysisSchema).parse(await transcribeHosted(work.uid, wav, duration(d), input.options.allowCloudTranscription === true)) : transcript.merge(analysisSchema).parse(JSON.parse((await execute(
         process.env.WHISPER_PYTHON || "python3",
         [
           join(process.cwd(), "src/features/editor/transcribe.py"),
@@ -261,8 +263,7 @@ export async function produce(
             PYTHONDONTWRITEBYTECODE: "1",
           },
         },
-      );
-      const result = transcript.merge(analysisSchema).parse(JSON.parse(stdout));
+      )).stdout));
       const levels = await execute(process.env.FFMPEG_PATH || ffmpeg.path,
         ["-nostdin", "-hide_banner", "-i", wav, "-af", "silencedetect=noise=-36dB:d=0.45", "-f", "null", "-"],
         { timeout: 30000, maxBuffer: 256000 },
@@ -289,6 +290,17 @@ export async function produce(
           w.text =
             entries.find((e) => e.term.toLowerCase() === w.text.toLowerCase())
               ?.spelling ?? w.text;
+      }
+      if (hosted && input.options.speechAnalysis) {
+        // Only propose pauses supported by detected silence, using transcript timing as a guard.
+        let cursor = 0;
+        const speech = [];
+        for (const gap of silences) {
+          if (gap.startMs > cursor) speech.push({ startMs: cursor, endMs: gap.startMs });
+          cursor = gap.endMs;
+        }
+        if (cursor < duration(d)) speech.push({ startMs: cursor, endMs: duration(d) });
+        return { result: { ...result, speechAnalysisVersion: 1, speech: speech.slice(0, 500), silences: silences.slice(0, 500) } };
       }
       return { result: { ...result, silences: silences.slice(0, 500) } };
     }

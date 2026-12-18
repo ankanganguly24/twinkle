@@ -16,6 +16,7 @@ import {
   checkSecret,
 } from "./media-store";
 import { enqueue, processing, runEditorJob } from "../editor/jobs";
+import { hostedTranscriptionAvailable } from "../editor/hosted-transcription";
 import { ownedMedia, listMedia, removeMedia } from "./media-lifecycle";
 import { maintainMedia, runProbe } from "./media-worker";
 import { importMedia, importSchema } from "./media-import";
@@ -66,11 +67,12 @@ export async function handleMedia(
         publicUploads:
           !!process.env.UPLOADTHING_TOKEN &&
           process.env.UPLOADTHING_PUBLIC_ENABLED === "1",
+        hostedTranscription: hostedTranscriptionAvailable(),
         operations: [
           "inspect_media",
           "generate_captions",
           "suggest_cuts",
-          ...(process.env.WHISPER_MODEL_DIR ? ["transcribe"] : []),
+          ...(process.env.WHISPER_MODEL_DIR || hostedTranscriptionAvailable() ? ["transcribe"] : []),
           ...(process.env.EDITOR_OUTPUT_DIR || process.env.VERCEL === "1" ? ["clean_audio"] : []),
         ],
         maxFileBytes: MAX_BYTES,

@@ -12,7 +12,7 @@ import { ProcessedPreview } from "./processed-preview";
 import { FirstCutPreview, type PreviewAudio } from "./first-cut-preview";
 import { captionModes, type CaptionMode } from "@/features/editor/caption-display";
 import { captionPresets, type CaptionPreset } from "@/features/editor/caption-presets";
-import type { MediaAsset } from "@/features/media/media-client";
+import { getMediaCapabilities, type MediaAsset } from "@/features/media/media-client";
 import {
   EditorRequestError,
   deleteCaptions,
@@ -159,6 +159,13 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
     onCues(parsed.success ? parsed.data : []);
   }, [captions, onCues]);
 
+  async function transcriptionOptions(speechAnalysis = false) {
+    const capabilities = await getMediaCapabilities();
+    if (capabilities.hostedTranscription && !window.confirm("Allow Twinkle to send the audio from this video to its speech recognition service to create timed captions and edits?"))
+      throw new Error("Audio transcription canceled.");
+    return { speechAnalysis, ...(capabilities.hostedTranscription ? { allowCloudTranscription: true } : {}) };
+  }
+
   async function generateCaptions() {
     if (!edit) return;
     const clips = timelineClips.parse(edit.edit.clips ?? []);
@@ -178,7 +185,7 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
       await getTranscript(projectId, asset.id);
     } catch (reason) {
       if (!(reason instanceof EditorRequestError) || ![404, 410].includes(reason.status)) throw reason;
-      const job = await requestEditorJob(projectId, "processing-jobs", { operation: "transcribe", assetId: asset.id });
+      const job = await requestEditorJob(projectId, "processing-jobs", { operation: "transcribe", assetId: asset.id, options: await transcriptionOptions() });
       await waitForResult(projectId, job.jobId, controller.signal, "speech recognition");
     }
     setMessage("Creating timed subtitles…");
@@ -208,7 +215,7 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
         if (!(reason instanceof EditorRequestError) || ![404, 410].includes(reason.status)) throw reason;
       }
       setMessage("Listening to your video…");
-      const job = await requestEditorJob(projectId, "processing-jobs", { operation: "transcribe", assetId, options: { speechAnalysis } });
+      const job = await requestEditorJob(projectId, "processing-jobs", { operation: "transcribe", assetId, options: await transcriptionOptions(speechAnalysis) });
       await waitForResult(projectId, job.jobId, controller.signal, "speech recognition");
     }
   }
