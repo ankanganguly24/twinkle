@@ -5,7 +5,13 @@ const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["@ffprobe-installer/ffprobe", "@ffmpeg-installer/ffmpeg"],
   outputFileTracingIncludes: {
-    "/api/*": ["./node_modules/@ffprobe-installer/*/ffprobe*", "./node_modules/@ffmpeg-installer/*/ffmpeg*", "./src/app/fonts/*.woff2"],
+    "/api/**/*": [
+      "./node_modules/@ffprobe-installer/*/ffprobe*",
+      "./node_modules/@ffprobe-installer/*/package.json",
+      "./node_modules/@ffmpeg-installer/*/ffmpeg*",
+      "./node_modules/@ffmpeg-installer/*/package.json",
+      "./src/app/fonts/*.woff2",
+    ],
   },
   images: {
     remotePatterns: [

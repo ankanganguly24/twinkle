@@ -200,7 +200,7 @@ export async function produce(
       args.push(...safe, "-i", path);
     }
     const enhanced = new Map<number, number>();
-    if ((o?.format === "mp4" && d.mix.noiseReduction) || input?.operation === "clean_audio") {
+    if (process.env.WHISPER_MODEL_DIR && ((o?.format === "mp4" && d.mix.noiseReduction) || input?.operation === "clean_audio")) {
       const sources = input?.operation === "clean_audio" ? new Set([work.assetId]) : new Set(d.clips.map(clip => clip.assetId));
       for (const asset of sources) {
         const index = ids.indexOf(asset);

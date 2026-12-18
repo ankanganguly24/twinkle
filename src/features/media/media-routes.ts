@@ -25,7 +25,7 @@ const headers = { "Cache-Control": "no-store" };
 const reply = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers });
 function scheduleProbe(jobId: string) {
-  if (process.env.FFPROBE_PATH) after(() => runProbe(jobId));
+  after(() => runProbe(jobId));
 }
 
 type Action =
@@ -71,7 +71,7 @@ export async function handleMedia(
           "generate_captions",
           "suggest_cuts",
           ...(process.env.WHISPER_MODEL_DIR ? ["transcribe"] : []),
-          ...(process.env.EDITOR_OUTPUT_DIR ? ["clean_audio"] : []),
+          ...(process.env.EDITOR_OUTPUT_DIR || process.env.VERCEL === "1" ? ["clean_audio"] : []),
         ],
         maxFileBytes: MAX_BYTES,
         maxDurationMs: 180000,
@@ -165,8 +165,7 @@ export async function handleMedia(
       if (payload?.operation !== "inspect_media") {
         const input = parse(processing, payload);
         const job = await enqueue(uid, project, input, key(request), "process");
-        if (["transcribe", "generate_captions", "auto_edit"].includes(input.operation))
-          after(() => runEditorJob(job.jobId));
+        after(() => runEditorJob(job.jobId));
         return reply({ jobId: job.jobId, exportId: job.exportId, state: job.state }, 202);
       }
       const input = parse(
@@ -267,8 +266,12 @@ export async function handleMedia(
         errorCode: job.errorCode ?? null,
       };
     });
-    if (action === "retry" && (process.env.NODE_ENV === "development" || process.env.VERCEL === "1"))
-      after(() => runEditorJob(item));
+    if (action === "retry" && result.state === "queued")
+      after(async () => {
+        const job = await jobRef.get();
+        if (job.get("editor")) await runEditorJob(item);
+        else await runProbe(item);
+      });
     return reply(result, action === "retry" ? 202 : 200);
   } catch (error) {
     if (error instanceof z.ZodError)

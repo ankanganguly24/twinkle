@@ -449,7 +449,7 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><p className="font-semibold">Clean up speech</p><p className="text-sm text-muted-foreground">Reduce background noise and ringing while preserving speech.</p></div>
+            <div><p className="font-semibold">Clean up speech</p><p className="text-sm text-muted-foreground">Reduce background noise and balance the voice level.</p></div>
             <Switch aria-label="Clean up speech" checked={Number(mixSettings.noiseReduction ?? 0) > 0}
               disabled={busy || !edit.revisionId}
               onCheckedChange={(checked) => void run(async () => {
