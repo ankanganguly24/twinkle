@@ -22,7 +22,7 @@ export async function saveGeneratedCaptions<Track>({
   saveTrack,
   track,
 }: SaveGeneratedCaptionsOptions<Track>) {
-  for (let attempt = 0; ; attempt += 1) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     const latest = await readRevision();
     const clips = latest.edit.clips;
     if (clips.length !== 1 || clips[0]?.assetId !== assetId ||
@@ -33,7 +33,8 @@ export async function saveGeneratedCaptions<Track>({
       await saveTrack(latest.etag, track);
       return;
     } catch (reason) {
-      if (!isRevisionConflict(reason) || attempt > 0) throw reason;
+      if (!isRevisionConflict(reason)) throw reason;
     }
   }
+  throw new Error("The timeline kept changing while captions were saving. Refresh the editor and try again.");
 }

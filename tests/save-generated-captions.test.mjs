@@ -7,16 +7,16 @@ const timeline = (etag, assetId = "clip") => ({
   edit: { clips: [{ assetId, startMs: 0, endMs: 5000 }] },
 });
 
-test("generated captions re-read and retry once after a concurrent revision", async () => {
+test("generated captions re-read and retry after concurrent revisions", async () => {
   let reads = 0;
   const savedEtags = [];
   await saveGeneratedCaptions({
     assetId: "clip",
     durationMs: 5000,
-    readRevision: async () => timeline(++reads === 1 ? '"2"' : '"3"'),
+    readRevision: async () => timeline(`"${++reads + 1}"`),
     saveTrack: async (etag) => {
       savedEtags.push(etag);
-      if (savedEtags.length === 1) {
+      if (savedEtags.length < 3) {
         const conflict = new Error("Stale revision.");
         conflict.status = 412;
         throw conflict;
@@ -24,8 +24,8 @@ test("generated captions re-read and retry once after a concurrent revision", as
     },
     track: { cues: [{ text: "Hello" }] },
   });
-  assert.deepEqual(savedEtags, ['"2"', '"3"']);
-  assert.equal(reads, 2);
+  assert.deepEqual(savedEtags, ['"2"', '"3"', '"4"']);
+  assert.equal(reads, 3);
 });
 
 test("generated captions do not attach to a timeline that changed during analysis", async () => {

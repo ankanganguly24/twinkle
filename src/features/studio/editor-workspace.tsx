@@ -173,17 +173,27 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
     // to advance the project head. Start from the authoritative saved revision.
     let revision = await getEdit(projectId);
     setEdit(revision);
-    const clips = timelineClips.parse(revision.edit.clips ?? []);
+    let clips = timelineClips.parse(revision.edit.clips ?? []);
     const asset = clips.length ? assets.find((item) => item.id === clips[0].assetId) : videoAssets[0];
     if (!asset?.durationMs) throw new Error("Add a video before generating captions.");
-    if (clips.length > 1 || (clips.length === 1 && (clips[0].startMs !== 0 || clips[0].endMs !== asset.durationMs))) {
-      throw new Error("Automatic captions currently work on one full clip. To caption this timeline, use a subtitle file.");
-    }
     const controller = new AbortController();
     jobAbort.current = controller;
-    revision = clips.length ? revision : await patchEdit(projectId, revision.etag, {
-      operations: [{ op: "add", clip: { id: crypto.randomUUID(), assetId: asset.id, startMs: 0, endMs: asset.durationMs } }],
-    });
+    for (let attempt = 0; !clips.length && attempt < 3; attempt += 1) {
+      try {
+        revision = await patchEdit(projectId, revision.etag, {
+          operations: [{ op: "add", clip: { id: crypto.randomUUID(), assetId: asset.id, startMs: 0, endMs: asset.durationMs } }],
+        });
+        clips = timelineClips.parse(revision.edit.clips ?? []);
+      } catch (reason) {
+        if (!(reason instanceof EditorRequestError) || reason.status !== 412 || attempt === 2) throw reason;
+        revision = await getEdit(projectId);
+        clips = timelineClips.parse(revision.edit.clips ?? []);
+      }
+    }
+    if (clips.length > 1 || (clips.length === 1 &&
+      (clips[0]?.assetId !== asset.id || clips[0]?.startMs !== 0 || clips[0]?.endMs !== asset.durationMs))) {
+      throw new Error("Automatic captions currently work on one full clip. Restore the full clip or use a subtitle file.");
+    }
     setEdit(revision);
     setMessage("Listening to your video…");
     try {
