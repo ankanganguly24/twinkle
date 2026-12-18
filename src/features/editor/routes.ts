@@ -93,6 +93,17 @@ const registration = z.strictObject({
   rights: z.enum(["owned", "licensed"]),
   rightsConfirmed: z.literal(true),
 });
+const initialClipAppend = z.object({
+  operations: z.array(z.object({
+    op: z.literal("add"),
+    clip: z.object({
+      id,
+      assetId: id,
+      startMs: z.number().int().nonnegative(),
+      endMs: z.number().int().positive(),
+    }).passthrough(),
+  }).passthrough()).length(1),
+});
 async function accountRoute(
   req: NextRequest,
   uid: string,
@@ -382,7 +393,12 @@ export async function editor(
       if (action === "imports")
         return reply(parseSubtitles(input, duration(d)));
       if (!req.headers.has("if-match")) fail("If-Match required.", 428);
-      if (req.headers.get("if-match") !== '"' + version + '"')
+      const safeInitialClipAppend = action === "edit" && method === "PATCH" && !command &&
+        d.clips.length === 0 && (() => {
+          const parsed = initialClipAppend.safeParse(input);
+          return parsed.success && parsed.data.operations[0].clip.endMs > parsed.data.operations[0].clip.startMs;
+        })();
+      if (req.headers.get("if-match") !== '"' + version + '"' && !safeInitialClipAppend)
         fail("Stale revision.", 412);
       const ref = revisions.doc();
       if (action === "edit") {

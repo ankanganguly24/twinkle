@@ -208,6 +208,13 @@ test("browser can generate captions when a legacy editor head counter differs fr
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await page.getByRole("button", { name: "Continue free" }).click();
   await page.goto("/dashboard/editor?project=" + encodeURIComponent(owner.projectId) + "&tool=captions");
+  await page.route("**/api/projects/" + owner.projectId + "/edit", async (route) => {
+    if (route.request().method() === "PATCH") {
+      await route.continue({ headers: { ...route.request().headers(), "if-match": '"0"' } });
+      return;
+    }
+    await route.continue();
+  });
   await page.getByRole("button", { name: "Generate captions", exact: true }).click();
   await expect(page.getByText("Captions are ready.", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("alert")).toHaveCount(0);
