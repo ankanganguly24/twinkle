@@ -12,6 +12,7 @@ import { ProcessedPreview } from "./processed-preview";
 import { FirstCutPreview, type PreviewAudio } from "./first-cut-preview";
 import { captionModes, type CaptionMode } from "@/features/editor/caption-display";
 import { captionPresets, type CaptionPreset } from "@/features/editor/caption-presets";
+import { saveGeneratedCaptions } from "@/features/editor/save-generated-captions";
 import { getMediaCapabilities, type MediaAsset } from "@/features/media/media-client";
 import {
   EditorRequestError,
@@ -168,7 +169,11 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
 
   async function generateCaptions() {
     if (!edit) return;
-    const clips = timelineClips.parse(edit.edit.clips ?? []);
+    // Caption generation can take long enough for another tab or editor action
+    // to advance the project head. Start from the authoritative saved revision.
+    let revision = await getEdit(projectId);
+    setEdit(revision);
+    const clips = timelineClips.parse(revision.edit.clips ?? []);
     const asset = clips.length ? assets.find((item) => item.id === clips[0].assetId) : videoAssets[0];
     if (!asset?.durationMs) throw new Error("Add a video before generating captions.");
     if (clips.length > 1 || (clips.length === 1 && (clips[0].startMs !== 0 || clips[0].endMs !== asset.durationMs))) {
@@ -176,7 +181,7 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
     }
     const controller = new AbortController();
     jobAbort.current = controller;
-    const revision = clips.length ? edit : await patchEdit(projectId, edit.etag, {
+    revision = clips.length ? revision : await patchEdit(projectId, revision.etag, {
       operations: [{ op: "add", clip: { id: crypto.randomUUID(), assetId: asset.id, startMs: 0, endMs: asset.durationMs } }],
     });
     setEdit(revision);
@@ -196,9 +201,21 @@ export function EditorWorkspace({ projectId, assets, tool, onCues, onPreview, on
     });
     const result = z.object({ track: captionTrack }).safeParse(await waitForResult(projectId, job.jobId, controller.signal, "captions"));
     if (!result.success || !result.data.track.cues.length) throw new Error("No speech was found in this clip.");
-    await saveCaptions(projectId, "auto-" + asset.id, revision.etag, {
+    const track = {
       ...result.data.track,
       style: { ...result.data.track.style, ...style },
+    };
+    // The transcription/render wait above is asynchronous. Merge the new track
+    // onto the latest revision, retrying once if a concurrent edit wins the race.
+    await saveGeneratedCaptions({
+      assetId: asset.id,
+      durationMs: asset.durationMs,
+      readRevision: async () => {
+        const latest = await getEdit(projectId);
+        return { etag: latest.etag, edit: { clips: timelineClips.parse(latest.edit.clips ?? []) } };
+      },
+      saveTrack: (etag, value) => saveCaptions(projectId, "auto-" + asset.id, etag, value),
+      track,
     });
     await refresh();
     return getEdit(projectId);
