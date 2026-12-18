@@ -215,9 +215,19 @@ test("browser can generate captions when a legacy editor head counter differs fr
     }
     await route.continue();
   });
+  let interruptedJobPolls = 0;
+  await page.route("**/api/projects/" + owner.projectId + "/exports/*", async (route) => {
+    if (route.request().method() === "GET" && interruptedJobPolls === 0) {
+      interruptedJobPolls += 1;
+      await route.abort("failed");
+      return;
+    }
+    await route.continue();
+  });
   await page.getByRole("button", { name: "Generate captions", exact: true }).click();
   await expect(page.getByText("Captions are ready.", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(interruptedJobPolls).toBe(1);
 
   const saved = await request.get("/api/projects/" + owner.projectId + "/edit", { headers: owner.headers });
   expect(saved.status()).toBe(200);

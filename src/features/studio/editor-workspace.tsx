@@ -57,9 +57,26 @@ type Job = { id: string; state: string; format?: string | null; revisionId?: str
 
 async function waitForResult(projectId: string, jobId: string, signal: AbortSignal, label: string) {
   const deadline = Date.now() + 300_000;
+  let consecutiveConnectionFailures = 0;
   while (Date.now() < deadline) {
     signal.throwIfAborted();
-    const job = await getEditorJob(projectId, jobId);
+    let job: Awaited<ReturnType<typeof getEditorJob>>;
+    try {
+      job = await getEditorJob(projectId, jobId);
+      consecutiveConnectionFailures = 0;
+    } catch (reason) {
+      signal.throwIfAborted();
+      const retryable = reason instanceof TypeError ||
+        (reason instanceof EditorRequestError && (reason.status === 429 || reason.status >= 500));
+      if (!retryable) throw reason;
+      consecutiveConnectionFailures += 1;
+      if (consecutiveConnectionFailures > 5) {
+        throw new Error(`Connection interrupted while checking ${label}. The job may still be running; try again in a moment.`);
+      }
+      const delayMs = Math.min(500 * 2 ** (consecutiveConnectionFailures - 1), 8_000);
+      await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+      continue;
+    }
     signal.throwIfAborted();
     if (job.state === "succeeded") return job.result;
     if (job.state === "failed" || job.state === "canceled") throw new Error(`Couldn’t finish ${label}. Try again.`);
