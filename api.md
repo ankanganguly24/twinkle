@@ -398,7 +398,7 @@ Replace the complete draft timeline, for example when importing an edit from an 
 
 #### `PUT /api/projects/{projectId}/captions/{trackId}`
 
-Replace an entire caption track with validated timed cues. Send language, optional style and cues with id, startMs, endMs, text and optional words, style, emphasis or visible. Word fields include text, startMs, endMs, speaker and confidence.
+Replace an entire caption track with validated timed cues. Send language, optional style and cues with id, startMs, endMs, text and optional words, style, emphasis or visible. Word fields include text, startMs, endMs, speaker and confidence. `If-Match` is required. A stale revision normally returns 412; generated `auto-{assetId}` tracks may safely merge onto the latest revision only while that revision still contains the same full source clip. If that generated track already exists, the endpoint returns the current edit without overwriting it.
 
 #### `PUT /api/dictionary`
 

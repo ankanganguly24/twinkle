@@ -215,6 +215,13 @@ test("browser can generate captions when a legacy editor head counter differs fr
     }
     await route.continue();
   });
+  await page.route("**/api/projects/" + owner.projectId + "/captions/auto-" + assetId, async (route) => {
+    if (route.request().method() === "PUT") {
+      await route.continue({ headers: { ...route.request().headers(), "if-match": '"0"' } });
+      return;
+    }
+    await route.continue();
+  });
   let interruptedJobPolls = 0;
   await page.route("**/api/projects/" + owner.projectId + "/exports/*", async (route) => {
     if (route.request().method() === "GET" && interruptedJobPolls === 0) {

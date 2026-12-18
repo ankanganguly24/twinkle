@@ -398,7 +398,25 @@ export async function editor(
           const parsed = initialClipAppend.safeParse(input);
           return parsed.success && parsed.data.operations[0].clip.endMs > parsed.data.operations[0].clip.startMs;
         })();
-      if (req.headers.get("if-match") !== '"' + version + '"' && !safeInitialClipAppend)
+      const generatedTrack = action === "captions" && method === "PUT" ? track.safeParse(input) : null;
+      const generatedAsset = action === "captions" && method === "PUT" && item?.startsWith("auto-")
+        ? id.safeParse(item.slice("auto-".length))
+        : null;
+      let safeGeneratedCaptionAppend = false;
+      if (generatedTrack?.success && generatedAsset?.success && item === `auto-${generatedAsset.data}` &&
+          d.clips.length === 1 && d.clips[0]?.assetId === generatedAsset.data && d.clips[0].startMs === 0) {
+        const source = await tx.get(mediaRef(generatedAsset.data));
+        safeGeneratedCaptionAppend = source.exists && source.get("uid") === uid && source.get("projectId") === p &&
+          source.get("state") === "ready" && Number(source.get("expiresAt")) > Date.now() &&
+          String(source.get("type")).startsWith("video/") && Number(source.get("durationMs")) === d.clips[0].endMs;
+      }
+      const revisionMismatch = req.headers.get("if-match") !== '"' + version + '"';
+      if (revisionMismatch && action === "captions" && safeGeneratedCaptionAppend && d.tracks.some((value) => value.id === item)) {
+        // A duplicate generated-caption save is complete already. Keep the saved
+        // track and the latest edit instead of making a second revision.
+        return reply({ revisionId: selected ?? null, version, edit: d }, 200, version);
+      }
+      if (revisionMismatch && !safeInitialClipAppend && !(safeGeneratedCaptionAppend && !d.tracks.some((value) => value.id === item)))
         fail("Stale revision.", 412);
       const ref = revisions.doc();
       if (action === "edit") {
