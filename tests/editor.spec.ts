@@ -172,6 +172,57 @@ test("editor serializes competing writes, rejects other users’ sources and rol
   ).toBe(410);
 });
 
+test("browser can generate captions when a legacy editor head counter differs from its revision", async ({ page, request }) => {
+  const owner = await user(request);
+  const project = database().collection("accounts").doc(owner.uid)
+    .collection("projects").doc(owner.projectId);
+  const assetId = randomUUID();
+  const expiresAt = Date.now() + 300_000;
+  await database().collection("mediaRecords").doc(assetId).set({
+    ...file, uid: owner.uid, projectId: owner.projectId, state: "ready",
+    durationMs: 5000, createdAt: Date.now(), expiresAt, key: "editor-fixture",
+  });
+  await project.collection("transcripts").doc(assetId).set({
+    assetId, expiresAt, language: "en",
+    words: [
+      { text: "Here", startMs: 100, endMs: 500 },
+      { text: "is", startMs: 520, endMs: 700 },
+      { text: "the", startMs: 720, endMs: 900 },
+      { text: "caption", startMs: 920, endMs: 1450 },
+      { text: "test.", startMs: 1470, endMs: 1900 },
+    ],
+  });
+  await project.collection("editor").doc("head").set({ version: 7 });
+  await database().collection("profiles").doc(owner.uid).set({
+    name: "Mira", niche: "Fitness", format: "Talking head", language: "English",
+  });
+
+  const editResponse = await request.get("/api/projects/" + owner.projectId + "/edit", { headers: owner.headers });
+  expect(editResponse.status()).toBe(200);
+  expect(editResponse.headers().etag).toBe('"7"');
+  expect(await editResponse.json()).toMatchObject({ version: 7, edit: { clips: [] } });
+
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(owner.email);
+  await page.locator("#password").fill(owner.password);
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await page.getByRole("button", { name: "Continue free" }).click();
+  await page.goto("/dashboard/editor?project=" + encodeURIComponent(owner.projectId) + "&tool=captions");
+  await page.getByRole("button", { name: "Generate captions", exact: true }).click();
+  await expect(page.getByText("Captions are ready.", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  const saved = await request.get("/api/projects/" + owner.projectId + "/edit", { headers: owner.headers });
+  expect(saved.status()).toBe(200);
+  expect(await saved.json()).toMatchObject({
+    version: 9,
+    edit: {
+      clips: [{ assetId }],
+      tracks: [{ id: "auto-" + assetId, cues: [{ text: "Here is the caption test." }] }],
+    },
+  });
+});
+
 test("first cut survives refresh, preserves revision boundaries, and restores caption timing", async ({ page, request }) => {
   const owner = await user(request);
   const other = await user(request);

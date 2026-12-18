@@ -280,7 +280,7 @@ Preview, export and processing submissions require a fresh Idempotency-Key (16â€
 
 #### `GET /api/projects/{projectId}/edit`
 
-Load the editable timeline, scenes, elements, mix and output framing. Optional revisionId. Returns 200 with edit, revisionId, version and ETag.
+Load the editable timeline, scenes, elements, mix and output framing. Optional revisionId. Returns 200 with edit, revisionId, version and ETag. For the current edit (without revisionId), version and ETag use the editor-head version checked by writes, including legacy projects whose head counter differs from the pointed revision's version.
 
 #### `GET /api/projects/{projectId}/revisions`
 

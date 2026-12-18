@@ -362,16 +362,23 @@ export async function editor(
       const snapshot = selected ? await tx.get(revisions.doc(selected)) : null;
       if (selected && !snapshot?.exists) return missing();
       let d = draft.parse(snapshot?.get("edit") ?? { clips: [] });
-      if (method === "GET")
+      if (method === "GET") {
+        // Writes compare against the editor head. Return that same concurrency
+        // token for the current edit; old projects can have a head counter that
+        // no longer matches the pointed-to revision's stored version.
+        const responseVersion = action === "edit" && !q.has("revisionId")
+          ? version
+          : Number(snapshot?.get("version") ?? 0);
         return reply(
           {
             revisionId: selected ?? null,
-            version: snapshot?.get("version") ?? 0,
+            version: responseVersion,
             ...(action === "captions" ? { tracks: d.tracks } : { edit: d }),
           },
           200,
-          snapshot?.get("version") ?? 0,
+          responseVersion,
         );
+      }
       if (action === "imports")
         return reply(parseSubtitles(input, duration(d)));
       if (!req.headers.has("if-match")) fail("If-Match required.", 428);
