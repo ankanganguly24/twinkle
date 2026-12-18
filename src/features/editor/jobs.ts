@@ -496,6 +496,7 @@ export async function runEditorJob(jobId: string) {
   if (!work) return;
   let filePath: string | undefined;
   let cloud: CloudOutput | undefined;
+  let stage = "source-validation";
   try {
     const assets = await db.runTransaction((tx) =>
       accessAssets(work.uid, work.p, work.edit, tx),
@@ -507,6 +508,7 @@ export async function runEditorJob(jobId: string) {
       filePath = join(root(), lease);
     }
     const auto = work.processInput?.autoEdit;
+    stage = "processing";
     let result;
     if (auto && work.processInput) {
       const transcripts = projectRef(work.uid, work.p).collection("transcripts");
@@ -536,7 +538,9 @@ export async function runEditorJob(jobId: string) {
     } else {
       result = await produce(work, assets, filePath);
     }
+    stage = "output-storage";
     if (filePath && usesCloudOutput()) cloud = await saveCloudOutput(filePath, jobId);
+    stage = "result-persistence";
     const saved = await db.runTransaction(async (tx) => {
       const j = await tx.get(ref);
       if (j.get("state") !== "running" || j.get("lease") !== lease)
@@ -572,6 +576,7 @@ export async function runEditorJob(jobId: string) {
       else filePath = undefined;
     }
   } catch {
+    console.warn("Editor job failed", stage);
     await db.runTransaction(async (tx) => {
       const j = await tx.get(ref);
       if (j.get("state") === "running" && j.get("lease") === lease)

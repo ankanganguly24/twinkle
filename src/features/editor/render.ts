@@ -4,6 +4,7 @@ import { analysisSchema } from "./first-cut";
 import { hostedTranscriptionAvailable, transcribeHosted } from "./hosted-transcription";
 import { isDesignedCaption } from "./caption-presets";
 import { timedCaptionAss } from "./caption-ass";
+import { sumAudioInputs } from "./audio-mix-filter";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { copyFile, mkdtemp, writeFile, rm, stat } from "node:fs/promises";
@@ -224,11 +225,19 @@ export async function produce(
     }
     const run = async (extra: string[]) => {
       if (!output) return fail();
-      await execute(
-        process.env.FFMPEG_PATH || ffmpeg.path,
-        [...args, ...extra, "-fs", String(MAX_BYTES + 1), output],
-        { cwd: dir, timeout: 240000, maxBuffer: 1000000 },
-      );
+      try {
+        await execute(
+          process.env.FFMPEG_PATH || ffmpeg.path,
+          [...args, ...extra, "-fs", String(MAX_BYTES + 1), output],
+          { cwd: dir, timeout: 240000, maxBuffer: 1000000 },
+        );
+      } catch (error) {
+        const details = z.object({ stderr: z.string().optional(), killed: z.boolean().optional() }).safeParse(error);
+        const reason = details.success ? details.data : {};
+        const category = reason.killed ? "timeout" : /Option not found|No such filter|Unrecognized option/i.test(reason.stderr ?? "") ? "unsupported-filter-option" : /No space left/i.test(reason.stderr ?? "") ? "storage-full" : "render-process-failed";
+        console.warn("FFmpeg render failed", category);
+        throw error;
+      }
       const size = (await stat(output)).size;
       if (!size || size > MAX_BYTES) fail();
     };
@@ -431,6 +440,7 @@ export async function produce(
             e.startMs +
             "|" +
             e.startMs +
+            ",apad,atrim=duration=" + total +
             "[track" +
             i +
             "]",
@@ -489,24 +499,12 @@ export async function produce(
         : "");
     if (mix.ducking && tracks.length > 1) {
       graph.push("[voice]asplit[main][key]");
-      graph.push(
-        tracks.slice(1).join("") +
-          "amix=inputs=" +
-          (tracks.length - 1) +
-          ":normalize=0[bed]",
-      );
+      graph.push(sumAudioInputs(tracks.slice(1), "bed"));
       graph.push("[bed][key]sidechaincompress[duck]");
       tracks.splice(0, tracks.length, "[main]", "[duck]");
     }
-    graph.push(
-      tracks.join("") +
-        "amix=inputs=" +
-        tracks.length +
-        ":duration=first:normalize=0,volume=" +
-        (mix.mute ? 0 : 1) +
-        fade +
-        "[outa]",
-    );
+    graph.push(sumAudioInputs(tracks, "mixed"));
+    graph.push("[mixed]volume=" + (mix.mute ? 0 : 1) + fade + "[outa]");
     if (o.format === "overlay") {
       effect("format=rgba,colorchannelmixer=aa=0");
     }
